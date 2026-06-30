@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Portal de Convocatorias Públicas</title>
+    <meta
+      name="description"
+      content="Portal profesional para consultar convocatorias públicas SECOP desde datos.gov.co, guardar bookmarks y búsquedas frecuentes."
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <a class="brand" href="/dashboard" data-link aria-label="Ir al dashboard">
+          <span class="brand-mark">PC</span>
+          <span>
+            <strong>Portal de Convocatorias</strong>
+            <small>SECOP · datos.gov.co</small>
+          </span>
+        </a>
+
+        <nav class="main-nav" aria-label="Navegación principal">
+          <a href="/login" data-link data-public-link>Iniciar sesión</a>
+          <a href="/signup" data-link data-public-link>Registrarse</a>
+          <a href="/dashboard" data-link data-private-link>Dashboard</a>
+          <button id="logoutButton" class="button button-ghost button-small" type="button" data-private-link>
+            Cerrar sesión
+          </button>
+        </nav>
+      </header>
+
+      <section class="notice" id="globalMessage" role="status" aria-live="polite" hidden></section>
+
+      <main id="appRoot">
+        <section class="auth-layout route-view" id="loginView" data-route="/login" hidden>
+          <article class="auth-copy">
+            <p class="eyebrow">Acceso seguro</p>
+            <h1>Entra a tu centro de oportunidades públicas.</h1>
+            <p>
+              Consulta SECOP, guarda convocatorias relevantes y reutiliza búsquedas frecuentes desde una sesión local protegida con JWT.
+            </p>
+            <div class="trust-grid" aria-label="Capacidades principales">
+              <span>Datos en vivo</span>
+              <span>Bookmarks</span>
+              <span>Búsquedas guardadas</span>
+            </div>
+          </article>
+
+          <article class="auth-card">
+            <div class="panel-heading">
+              <p class="eyebrow">Bienvenido de vuelta</p>
+              <h2>Iniciar sesión</h2>
+              <p>Usa tu cuenta para acceder al dashboard principal.</p>
+            </div>
+            <form id="loginForm" class="stacked-form">
+              <label>
+                Email
+                <input id="loginEmail" name="email" type="email" autocomplete="email" required placeholder="usuario@example.com" />
+              </label>
+              <label>
+                Contraseña
+                <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Tu contraseña" />
+              </label>
+              <button class="button button-primary button-full" type="submit">Entrar</button>
+            </form>
+            <p class="auth-switch">
+              ¿No tienes cuenta?
+              <a href="/signup" data-link>Crear cuenta</a>
+            </p>
+          </article>
+        </section>
+
+        <section class="auth-layout route-view" id="signupView" data-route="/signup" hidden>
+          <article class="auth-copy">
+            <p class="eyebrow">Nuevo espacio de trabajo</p>
+            <h1>Crea tu cuenta y empieza a monitorear oportunidades.</h1>
+            <p>
+              El portal guarda tus bookmarks y filtros frecuentes localmente para acelerar la revisión de convocatorias públicas.
+            </p>
+            <div class="trust-grid" aria-label="Beneficios del registro">
+              <span>Registro rápido</span>
+              <span>SQLite local</span>
+              <span>Sesión JWT</span>
+            </div>
+          </article>
+
+          <article class="auth-card">
+            <div class="panel-heading">
+              <p class="eyebrow">Crear cuenta</p>
+              <h2>Registro</h2>
+              <p>Completa tus datos para entrar directamente al dashboard.</p>
+            </div>
+            <form id="registerForm" class="stacked-form">
+              <label>
+                Nombre
+                <input id="registerName" name="name" type="text" autocomplete="name" required minlength="2" placeholder="María Contratación" />
+              </label>
+              <label>
+                Email
+                <input id="registerEmail" name="email" type="email" autocomplete="email" required placeholder="maria@example.com" />
+              </label>
+              <label>
+                Contraseña
+                <input id="registerPassword" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="Mínimo 8 caracteres" />
+              </label>
+              <button class="button button-primary button-full" type="submit">Crear cuenta</button>
+            </form>
+            <p class="auth-switch">
+              ¿Ya tienes cuenta?
+              <a href="/login" data-link>Iniciar sesión</a>
+            </p>
+          </article>
+        </section>
+
+        <section class="dashboard-shell route-view" id="dashboardView" data-route="/dashboard" hidden>
+          <aside class="sidebar">
+            <section class="profile-panel">
+              <div class="avatar" id="profileInitials">PC</div>
+              <p class="eyebrow">Sesión activa</p>
+              <h2 id="profileName">Usuario</h2>
+              <p id="profileEmail" class="muted">email@example.com</p>
+              <dl class="profile-meta">
+                <div>
+                  <dt>ID usuario</dt>
+                  <dd id="profileId">—</dd>
+                </div>
+                <div>
+                  <dt>Autenticación</dt>
+                  <dd>JWT local</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section class="side-panel">
+              <div class="section-title-row">
+                <div>
+                  <p class="eyebrow">Bookmarks</p>
+                  <h3>Guardados</h3>
+                </div>
+                <button id="refreshBookmarksButton" class="button button-ghost button-small" type="button">Actualizar</button>
+              </div>
+              <div id="bookmarksList" class="compact-list empty-state">No hay bookmarks todavía.</div>
+            </section>
+
+            <section class="side-panel">
+              <div class="section-title-row">
+                <div>
+                  <p class="eyebrow">Búsquedas</p>
+                  <h3>Filtros guardados</h3>
+                </div>
+                <button id="refreshSavedSearchesButton" class="button button-ghost button-small" type="button">Actualizar</button>
+              </div>
+              <div id="savedSearchesList" class="compact-list empty-state">No hay búsquedas guardadas todavía.</div>
+            </section>
+          </aside>
+
+          <section class="dashboard-main">
+            <section class="dashboard-hero">
+              <div>
+                <p class="eyebrow">Dashboard principal</p>
+                <h1>Explora convocatorias públicas SECOP con filtros accionables.</h1>
+                <p>
+                  Busca oportunidades, revisa montos y entidades, abre la fuente original y conserva lo importante para seguimiento posterior.
+                </p>
+              </div>
+              <div class="metrics-grid">
+                <article>
+                  <strong id="resultsMetric">0</strong>
+                  <span>Resultados</span>
+                </article>
+                <article>
+                  <strong id="bookmarksMetric">0</strong>
+                  <span>Bookmarks</span>
+                </article>
+              </div>
+            </section>
+
+            <article class="panel search-panel">
+              <div class="panel-heading row-heading">
+                <div>
+                  <p class="eyebrow">Buscador SECOP</p>
+                  <h2>Consulta convocatorias</h2>
+                  <p>Conecta con el backend local y el dataset público de datos.gov.co.</p>
+                </div>
+                <button id="saveSearchButton" class="button button-secondary" type="button">Guardar búsqueda</button>
+              </div>
+
+              <form id="searchForm" class="search-form">
+                <label class="wide">
+                  Texto libre
+                  <input id="filterQ" name="q" type="search" placeholder="Ej. servicios, infraestructura, software" />
+                </label>
+                <label>
+                  Entidad
+                  <input id="filterEntidad" name="entidad" type="text" placeholder="Ej. ALCALDIA" />
+                </label>
+                <label>
+                  Estado
+                  <input id="filterEstado" name="estado" type="text" placeholder="Ej. Seleccionado" />
+                </label>
+                <label>
+                  Fecha desde
+                  <input id="filterFechaDesde" name="fechaDesde" type="date" />
+                </label>
+                <label>
+                  Fecha hasta
+                  <input id="filterFechaHasta" name="fechaHasta" type="date" />
+                </label>
+                <label>
+                  Límite
+                  <input id="filterLimit" name="limit" type="number" min="1" max="50" value="10" />
+                </label>
+                <div class="form-actions">
+                  <button class="button button-primary" type="submit">Buscar</button>
+                  <button id="clearSearchButton" class="button button-ghost" type="button">Limpiar</button>
+                </div>
+              </form>
+            </article>
+
+            <section class="results-shell">
+              <div class="section-title-row results-heading">
+                <div>
+                  <p class="eyebrow">Resultados SECOP</p>
+                  <h2>Convocatorias encontradas</h2>
+                </div>
+                <span id="loadingIndicator" class="loading-indicator" hidden>Cargando…</span>
+              </div>
+              <div id="resultsList" class="results-list empty-state">Ejecuta una búsqueda para ver resultados.</div>
+            </section>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <template id="resultCardTemplate">
+      <article class="result-card">
+        <div class="result-body">
+          <div class="result-topline">
+            <span class="badge result-status"></span>
+            <span class="result-date"></span>
+          </div>
+          <h3 class="result-title"></h3>
+          <p class="result-entity"></p>
+          <dl class="result-meta">
+            <div>
+              <dt>Valor</dt>
+              <dd class="result-amount"></dd>
+            </div>
+            <div>
+              <dt>ID proceso</dt>
+              <dd class="result-id"></dd>
+            </div>
+          </dl>
+        </div>
+        <div class="result-actions">
+          <a class="button button-ghost result-link" href="#" target="_blank" rel="noreferrer">Ver fuente</a>
+          <button class="button button-secondary bookmark-button" type="button">Guardar bookmark</button>
+        </div>
+      </article>
+    </template>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

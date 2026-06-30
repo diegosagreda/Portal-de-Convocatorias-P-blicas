@@ -1,0 +1,31 @@
+{
+  "name": "portal-convocatorias-publicas-backend",
+  "version": "1.0.0",
+  "description": "Backend REST para el Portal de Convocatorias Públicas - Track DEV Reto AI-First Fase 1",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "keywords": [
+    "express",
+    "sqlite",
+    "jwt",
+    "socrata",
+    "secop",
+    "datos-gov-co"
+  ],
+  "author": "AI-First via Hermes",
+  "license": "MIT",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "better-sqlite3": "^11.8.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0"
+  },
+  "devDependencies": {}
+}
