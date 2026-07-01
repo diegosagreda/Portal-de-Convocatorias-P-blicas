@@ -10,9 +10,12 @@ const FIELD_MAP = Object.freeze({
   title: 'nombre_del_procedimiento',
   description: 'descripci_n_del_procedimiento',
   entity: 'entidad',
+  entityNit: 'nit_entidad',
+  entityCode: 'codigo_entidad',
   status: 'estado_del_procedimiento',
   summaryStatus: 'estado_resumen',
   phase: 'fase',
+  openingStatus: 'estado_de_apertura_del_proceso',
   date: 'fecha_de_publicacion_del',
   alternateDate: 'fecha_de_apertura_efectiva',
   lastPublicationDate: 'fecha_de_ultima_publicaci',
@@ -20,8 +23,16 @@ const FIELD_MAP = Object.freeze({
   awardAmount: 'valor_total_adjudicacion',
   url: 'urlproceso',
   modality: 'modalidad_de_contratacion',
+  modalityJustification: 'justificaci_n_modalidad_de',
+  contractType: 'tipo_de_contrato',
+  contractSubtype: 'subtipo_de_contrato',
+  duration: 'duracion',
+  durationUnit: 'unidad_de_duracion',
+  awarded: 'adjudicado',
   department: 'departamento_entidad',
   city: 'ciudad_entidad',
+  executionCity: 'ciudad_de_la_unidad_de',
+  unitName: 'nombre_de_la_unidad_de',
 });
 
 function escapeSoql(value) {
@@ -73,6 +84,58 @@ function normalizeAmount(value) {
   return Number.isFinite(amount) ? amount : null;
 }
 
+function cleanText(value) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).replace(/\s+/g, ' ').trim();
+  return text || null;
+}
+
+function summarizeTitle(value, maxLength = 128) {
+  const text = cleanText(value);
+  if (!text || text.length <= maxLength) return text;
+  const cut = text.slice(0, maxLength - 1).replace(/[\s,.;:-]+\S*$/, '');
+  return `${cut || text.slice(0, maxLength - 1)}…`;
+}
+
+function summarizeEntity(value) {
+  const text = cleanText(value);
+  if (!text) return null;
+
+  const acronym = text.match(/\(([A-ZÁÉÍÓÚÑ0-9.-]{2,})\)\s*$/u);
+  if (acronym) return acronym[1];
+
+  return text
+    .replace(/^DEPARTAMENTO ADMINISTRATIVO NACIONAL DE\s+/i, '')
+    .replace(/^ALCALD[IÍ]A MUNICIPAL DE\s+/i, 'Alcaldía de ')
+    .replace(/^GOBERNACI[OÓ]N DEL?\s+/i, 'Gobernación de ')
+    .slice(0, 72)
+    .trim();
+}
+
+function normalizeLocation(city, department, executionCity) {
+  const primaryCity = cleanText(executionCity) || cleanText(city);
+  const normalizedDepartment = cleanText(department)
+    ?.replace(/^Distrito Capital de Bogotá$/i, 'Distrito Capital')
+    .replace(/^Bogotá D\.C\.$/i, 'Distrito Capital');
+
+  return [primaryCity, normalizedDepartment]
+    .filter(Boolean)
+    .filter((value, index, items) => items.findIndex((item) => item.toLowerCase() === value.toLowerCase()) === index)
+    .join(', ') || null;
+}
+
+function normalizeDuration(duration, unit) {
+  const value = cleanText(duration);
+  if (!value) return null;
+
+  const normalizedUnit = cleanText(unit)
+    ?.replace(/\(s\)/gi, 's')
+    .replace(/^d[ií]as$/i, 'días')
+    .replace(/^d[ií]a$/i, 'día');
+
+  return normalizedUnit ? `${value} ${normalizedUnit}` : value;
+}
+
 function normalizeConvocatoria(row) {
   const sourceUrl = row.urlproceso && typeof row.urlproceso === 'object'
     ? row.urlproceso.url
@@ -80,11 +143,21 @@ function normalizeConvocatoria(row) {
 
   return {
     id: firstPresent(row, [FIELD_MAP.id, FIELD_MAP.alternateId, FIELD_MAP.portfolioId]),
-    title: firstPresent(row, [FIELD_MAP.title, FIELD_MAP.description]),
-    entity: firstPresent(row, [FIELD_MAP.entity]),
-    status: firstPresent(row, [FIELD_MAP.status, FIELD_MAP.summaryStatus, FIELD_MAP.phase]),
+    title: summarizeTitle(firstPresent(row, [FIELD_MAP.title, FIELD_MAP.description])),
+    fullTitle: cleanText(firstPresent(row, [FIELD_MAP.title])),
+    description: cleanText(firstPresent(row, [FIELD_MAP.description])),
+    entity: summarizeEntity(firstPresent(row, [FIELD_MAP.entity])),
+    entityFull: cleanText(firstPresent(row, [FIELD_MAP.entity])),
+    location: normalizeLocation(row[FIELD_MAP.city], row[FIELD_MAP.department], row[FIELD_MAP.executionCity]),
+    modality: cleanText(firstPresent(row, [FIELD_MAP.modality])),
+    contractType: cleanText(firstPresent(row, [FIELD_MAP.contractType])),
+    status: cleanText(firstPresent(row, [FIELD_MAP.phase, FIELD_MAP.summaryStatus, FIELD_MAP.status])),
+    openingStatus: cleanText(firstPresent(row, [FIELD_MAP.openingStatus])),
+    procedureStatus: cleanText(firstPresent(row, [FIELD_MAP.status])),
     amount: normalizeAmount(firstPresent(row, [FIELD_MAP.amount, FIELD_MAP.awardAmount])),
     publicationDate: firstPresent(row, [FIELD_MAP.date, FIELD_MAP.alternateDate, FIELD_MAP.lastPublicationDate]),
+    duration: normalizeDuration(row[FIELD_MAP.duration], row[FIELD_MAP.durationUnit]),
+    awarded: cleanText(firstPresent(row, [FIELD_MAP.awarded])),
     url: sourceUrl || null,
     raw: row,
   };

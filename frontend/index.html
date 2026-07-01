@@ -6,8 +6,16 @@
     <title>Portal de Convocatorias Públicas</title>
     <meta
       name="description"
-      content="Portal profesional para consultar convocatorias públicas SECOP desde datos.gov.co, guardar bookmarks y búsquedas frecuentes."
+      content="Portal profesional para consultar convocatorias públicas SECOP desde datos.gov.co, guardar oportunidades y búsquedas frecuentes."
     />
+    <script>
+      (() => {
+        const storedTheme = localStorage.getItem('portalConvocatorias.theme');
+        const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = storedTheme || (prefersDark ? 'dark' : 'light');
+      })();
+    </script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -22,6 +30,17 @@
         </a>
 
         <nav class="main-nav" aria-label="Navegación principal">
+          <button id="themeToggleButton" class="theme-toggle" type="button" aria-label="Cambiar a modo claro" aria-pressed="true">
+            <span class="theme-toggle-icon" aria-hidden="true">☾</span>
+            <span class="theme-toggle-text">Oscuro</span>
+          </button>
+          <div class="header-profile" data-private-link aria-label="Sesión activa">
+            <span class="avatar avatar-compact" id="profileInitials">PC</span>
+            <span class="header-profile-copy">
+              <strong id="profileName">Usuario</strong>
+              <small id="profileEmail">email@example.com</small>
+            </span>
+          </div>
           <a href="/login" data-link data-public-link>Iniciar sesión</a>
           <a href="/signup" data-link data-public-link>Registrarse</a>
           <a href="/dashboard" data-link data-private-link>Dashboard</a>
@@ -34,34 +53,47 @@
       <section class="notice" id="globalMessage" role="status" aria-live="polite" hidden></section>
 
       <main id="appRoot">
-        <section class="auth-layout route-view" id="loginView" data-route="/login" hidden>
-          <article class="auth-copy">
-            <p class="eyebrow">Acceso seguro</p>
-            <h1>Entra a tu centro de oportunidades públicas.</h1>
+        <section class="auth-layout auth-layout-login route-view" id="loginView" data-route="/login" hidden>
+          <article class="auth-copy auth-copy-login">
+            <h1>Portal de Convocatorias Públicas.</h1>
             <p>
-              Consulta SECOP, guarda convocatorias relevantes y reutiliza búsquedas frecuentes desde una sesión local protegida con JWT.
+              Explora convocatorias públicas, guarda oportunidades relevantes y vuelve a tus búsquedas frecuentes con una experiencia clara y simple.
             </p>
             <div class="trust-grid" aria-label="Capacidades principales">
-              <span>Datos en vivo</span>
-              <span>Bookmarks</span>
-              <span>Búsquedas guardadas</span>
+              <span>Datos actualizados</span>
+              <span>Oportunidades guardadas</span>
+              <span>Búsquedas frecuentes</span>
             </div>
           </article>
 
-          <article class="auth-card">
+          <article class="auth-card auth-card-login">
             <div class="panel-heading">
-              <p class="eyebrow">Bienvenido de vuelta</p>
-              <h2>Iniciar sesión</h2>
-              <p>Usa tu cuenta para acceder al dashboard principal.</p>
+              <p class="eyebrow">Bienvenido</p>
+              <h2>Inicia sesión</h2>
+              <p>Accede a tus convocatorias guardadas y búsquedas frecuentes.</p>
             </div>
             <form id="loginForm" class="stacked-form">
               <label>
                 Email
                 <input id="loginEmail" name="email" type="email" autocomplete="email" required placeholder="usuario@example.com" />
               </label>
-              <label>
+              <label class="password-label">
                 Contraseña
-                <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Tu contraseña" />
+                <span class="password-field">
+                  <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Tu contraseña" />
+                  <button class="password-toggle" type="button" data-password-toggle="loginPassword" aria-label="Mostrar contraseña" aria-pressed="false">
+                    <svg class="eye-icon eye-visible" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M2.25 12s3.5-6.5 9.75-6.5S21.75 12 21.75 12s-3.5 6.5-9.75 6.5S2.25 12 2.25 12Z" />
+                      <path d="M12 15.25A3.25 3.25 0 1 0 12 8.75a3.25 3.25 0 0 0 0 6.5Z" />
+                    </svg>
+                    <svg class="eye-icon eye-hidden" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3.25 3.75 20.75 20.25" />
+                      <path d="M10.25 5.75c.56-.16 1.14-.25 1.75-.25 6.25 0 9.75 6.5 9.75 6.5a18.5 18.5 0 0 1-3.13 3.9" />
+                      <path d="M14.15 14.4A3.25 3.25 0 0 1 9.6 9.85" />
+                      <path d="M6.6 7.45C3.8 9.35 2.25 12 2.25 12s3.5 6.5 9.75 6.5c1.55 0 2.94-.4 4.14-1" />
+                    </svg>
+                  </button>
+                </span>
               </label>
               <button class="button button-primary button-full" type="submit">Entrar</button>
             </form>
@@ -77,12 +109,12 @@
             <p class="eyebrow">Nuevo espacio de trabajo</p>
             <h1>Crea tu cuenta y empieza a monitorear oportunidades.</h1>
             <p>
-              El portal guarda tus bookmarks y filtros frecuentes localmente para acelerar la revisión de convocatorias públicas.
+              El portal guarda tus oportunidades y filtros frecuentes para acelerar la revisión de convocatorias públicas.
             </p>
             <div class="trust-grid" aria-label="Beneficios del registro">
               <span>Registro rápido</span>
-              <span>SQLite local</span>
-              <span>Sesión JWT</span>
+              <span>Oportunidades guardadas</span>
+              <span>Búsquedas frecuentes</span>
             </div>
           </article>
 
@@ -101,9 +133,23 @@
                 Email
                 <input id="registerEmail" name="email" type="email" autocomplete="email" required placeholder="maria@example.com" />
               </label>
-              <label>
+              <label class="password-label">
                 Contraseña
-                <input id="registerPassword" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="Mínimo 8 caracteres" />
+                <span class="password-field">
+                  <input id="registerPassword" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="Mínimo 8 caracteres" />
+                  <button class="password-toggle" type="button" data-password-toggle="registerPassword" aria-label="Mostrar contraseña" aria-pressed="false">
+                    <svg class="eye-icon eye-visible" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M2.25 12s3.5-6.5 9.75-6.5S21.75 12 21.75 12s-3.5 6.5-9.75 6.5S2.25 12 2.25 12Z" />
+                      <path d="M12 15.25A3.25 3.25 0 1 0 12 8.75a3.25 3.25 0 0 0 0 6.5Z" />
+                    </svg>
+                    <svg class="eye-icon eye-hidden" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3.25 3.75 20.75 20.25" />
+                      <path d="M10.25 5.75c.56-.16 1.14-.25 1.75-.25 6.25 0 9.75 6.5 9.75 6.5a18.5 18.5 0 0 1-3.13 3.9" />
+                      <path d="M14.15 14.4A3.25 3.25 0 0 1 9.6 9.85" />
+                      <path d="M6.6 7.45C3.8 9.35 2.25 12 2.25 12s3.5 6.5 9.75 6.5c1.55 0 2.94-.4 4.14-1" />
+                    </svg>
+                  </button>
+                </span>
               </label>
               <button class="button button-primary button-full" type="submit">Crear cuenta</button>
             </form>
@@ -116,32 +162,15 @@
 
         <section class="dashboard-shell route-view" id="dashboardView" data-route="/dashboard" hidden>
           <aside class="sidebar">
-            <section class="profile-panel">
-              <div class="avatar" id="profileInitials">PC</div>
-              <p class="eyebrow">Sesión activa</p>
-              <h2 id="profileName">Usuario</h2>
-              <p id="profileEmail" class="muted">email@example.com</p>
-              <dl class="profile-meta">
-                <div>
-                  <dt>ID usuario</dt>
-                  <dd id="profileId">—</dd>
-                </div>
-                <div>
-                  <dt>Autenticación</dt>
-                  <dd>JWT local</dd>
-                </div>
-              </dl>
-            </section>
-
             <section class="side-panel">
               <div class="section-title-row">
                 <div>
-                  <p class="eyebrow">Bookmarks</p>
-                  <h3>Guardados</h3>
+                  <p class="eyebrow">Oportunidades</p>
+                  <h3>Guardadas</h3>
                 </div>
                 <button id="refreshBookmarksButton" class="button button-ghost button-small" type="button">Actualizar</button>
               </div>
-              <div id="bookmarksList" class="compact-list empty-state">No hay bookmarks todavía.</div>
+              <div id="bookmarksList" class="compact-list empty-state">No hay convocatorias guardadas todavía.</div>
             </section>
 
             <section class="side-panel">
@@ -158,11 +187,11 @@
 
           <section class="dashboard-main">
             <section class="dashboard-hero">
-              <div>
-                <p class="eyebrow">Dashboard principal</p>
-                <h1>Explora convocatorias públicas SECOP con filtros accionables.</h1>
+              <div class="hero-copy">
+                <p class="eyebrow">Radar de oportunidades</p>
+                <h1>Convocatorias públicas, ahora con una lectura más clara.</h1>
                 <p>
-                  Busca oportunidades, revisa montos y entidades, abre la fuente original y conserva lo importante para seguimiento posterior.
+                  Filtra datos SECOP, detecta señales relevantes y conserva oportunidades con una interfaz ligera, moderna y enfocada en decisión.
                 </p>
               </div>
               <div class="metrics-grid">
@@ -172,7 +201,7 @@
                 </article>
                 <article>
                   <strong id="bookmarksMetric">0</strong>
-                  <span>Bookmarks</span>
+                  <span>Guardadas</span>
                 </article>
               </div>
             </section>
@@ -238,29 +267,43 @@
       <article class="result-card">
         <div class="result-body">
           <div class="result-topline">
-            <span class="badge result-status"></span>
-            <span class="result-date"></span>
+            <span class="result-entity-pill"></span>
+            <span class="badge badge-muted result-opening"></span>
           </div>
           <h3 class="result-title"></h3>
-          <p class="result-entity"></p>
+          <p class="result-location"></p>
+          <p class="result-context"></p>
           <dl class="result-meta">
             <div>
-              <dt>Valor</dt>
+              <dt>Valor estimado</dt>
               <dd class="result-amount"></dd>
             </div>
             <div>
-              <dt>ID proceso</dt>
-              <dd class="result-id"></dd>
+              <dt>Publicado</dt>
+              <dd class="result-date"></dd>
+            </div>
+            <div>
+              <dt>Duración</dt>
+              <dd class="result-duration"></dd>
+            </div>
+            <div>
+              <dt>Adjudicado</dt>
+              <dd class="result-awarded"></dd>
             </div>
           </dl>
+          <div class="result-footer">
+            <span class="badge result-status"></span>
+          </div>
         </div>
         <div class="result-actions">
-          <a class="button button-ghost result-link" href="#" target="_blank" rel="noreferrer">Ver fuente</a>
-          <button class="button button-secondary bookmark-button" type="button">Guardar bookmark</button>
+          <button class="button button-ghost result-detail-button" type="button">Ver detalle</button>
+          <a class="button button-primary result-link" href="#" target="_blank" rel="noreferrer">Ver proceso</a>
+          <button class="button button-secondary bookmark-button" type="button">Guardar convocatoria</button>
         </div>
       </article>
     </template>
 
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
     <script src="/app.js" defer></script>
   </body>
 </html>

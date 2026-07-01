@@ -1,0 +1,26 @@
+services:
+  portal-convocatorias:
+    build:
+      context: .
+    image: portal-convocatorias-publicas:local
+    container_name: portal-convocatorias-publicas
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_PATH: /app/backend/data/portal.db
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-docker-local}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      SOCRATA_BASE_URL: ${SOCRATA_BASE_URL:-https://www.datos.gov.co/resource/p6dx-8zbt.json}
+      SOCRATA_APP_TOKEN: ${SOCRATA_APP_TOKEN:-}
+      REQUEST_TIMEOUT_MS: ${REQUEST_TIMEOUT_MS:-10000}
+      DEFAULT_PAGE_SIZE: ${DEFAULT_PAGE_SIZE:-20}
+      MAX_PAGE_SIZE: ${MAX_PAGE_SIZE:-50}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+    volumes:
+      - portal-data:/app/backend/data
+    restart: unless-stopped
+
+volumes:
+  portal-data:

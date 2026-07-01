@@ -11,11 +11,13 @@ const ROUTES = Object.freeze({
 const STORAGE_KEYS = Object.freeze({
   token: 'portalConvocatorias.token',
   user: 'portalConvocatorias.user',
+  theme: 'portalConvocatorias.theme',
 });
 
 const state = {
   token: localStorage.getItem(STORAGE_KEYS.token),
   user: readStoredUser(),
+  theme: readStoredTheme(),
   results: [],
   bookmarks: [],
   savedSearches: [],
@@ -26,10 +28,14 @@ const state = {
 const elements = {
   globalMessage: document.querySelector('#globalMessage'),
   logoutButton: document.querySelector('#logoutButton'),
+  themeToggleButton: document.querySelector('#themeToggleButton'),
+  themeToggleIcon: document.querySelector('.theme-toggle-icon'),
+  themeToggleText: document.querySelector('.theme-toggle-text'),
   routeViews: Array.from(document.querySelectorAll('[data-route]')),
   navLinks: Array.from(document.querySelectorAll('[data-link]')),
   publicLinks: Array.from(document.querySelectorAll('[data-public-link]')),
   privateLinks: Array.from(document.querySelectorAll('[data-private-link]')),
+  passwordToggleButtons: Array.from(document.querySelectorAll('[data-password-toggle]')),
   registerForm: document.querySelector('#registerForm'),
   loginForm: document.querySelector('#loginForm'),
   searchForm: document.querySelector('#searchForm'),
@@ -68,6 +74,40 @@ function readStoredUser() {
     localStorage.removeItem(STORAGE_KEYS.user);
     return null;
   }
+}
+
+function readStoredTheme() {
+  const stored = localStorage.getItem(STORAGE_KEYS.theme);
+  if (stored === 'light' || stored === 'dark') return stored;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function applyTheme(theme) {
+  const nextTheme = theme === 'light' ? 'light' : 'dark';
+  state.theme = nextTheme;
+  document.documentElement.dataset.theme = nextTheme;
+  localStorage.setItem(STORAGE_KEYS.theme, nextTheme);
+
+  const isDark = nextTheme === 'dark';
+  elements.themeToggleButton?.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+  elements.themeToggleButton?.setAttribute('aria-pressed', String(isDark));
+  if (elements.themeToggleIcon) elements.themeToggleIcon.textContent = isDark ? '☾' : '☀';
+  if (elements.themeToggleText) elements.themeToggleText.textContent = isDark ? 'Oscuro' : 'Claro';
+}
+
+function toggleTheme() {
+  applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+}
+
+function getSwalTheme() {
+  const isLight = state.theme === 'light';
+  return {
+    background: isLight ? '#ffffff' : '#0f172a',
+    color: isLight ? '#0f172a' : '#e2e8f0',
+    confirmButtonColor: '#2563eb',
+    denyButtonColor: '#0f766e',
+    cancelButtonColor: isLight ? '#64748b' : '#334155',
+  };
 }
 
 function isAuthenticated() {
@@ -169,7 +209,9 @@ function renderSessionChrome() {
   if (loggedIn && state.user) {
     elements.profileName.textContent = state.user.name || 'Usuario';
     elements.profileEmail.textContent = state.user.email || 'Sin email';
-    elements.profileId.textContent = state.user.id || '—';
+    if (elements.profileId) {
+      elements.profileId.textContent = state.user.id || '—';
+    }
     elements.profileInitials.textContent = initialsFor(state.user.name || state.user.email || 'PC');
   }
 }
@@ -184,14 +226,95 @@ function initialsFor(value) {
 }
 
 function showMessage(message, type = 'info') {
+  window.clearTimeout(showMessage.timeoutId);
+  elements.globalMessage.hidden = true;
+
+  if (window.Swal) {
+    const swalTheme = getSwalTheme();
+    if (type === 'error') {
+      window.Swal.fire({
+        icon: 'error',
+        title: 'No se pudo completar la acción',
+        text: message,
+        confirmButtonText: 'Entendido',
+        background: swalTheme.background,
+        color: swalTheme.color,
+        iconColor: '#f87171',
+        confirmButtonColor: swalTheme.confirmButtonColor,
+      });
+      return;
+    }
+
+    window.Swal.fire({
+      toast: true,
+      position: 'top-end',
+      icon: type === 'error' ? 'error' : type === 'success' ? 'success' : 'info',
+      title: message,
+      showConfirmButton: false,
+      timer: 3000,
+      timerProgressBar: true,
+      background: swalTheme.background,
+      color: swalTheme.color,
+      iconColor: type === 'error' ? '#f87171' : type === 'success' ? '#22c55e' : '#60a5fa',
+    });
+    return;
+  }
+
   elements.globalMessage.textContent = message;
   elements.globalMessage.className = `notice ${type}`;
   elements.globalMessage.hidden = false;
 
-  window.clearTimeout(showMessage.timeoutId);
   showMessage.timeoutId = window.setTimeout(() => {
     elements.globalMessage.hidden = true;
   }, 6500);
+}
+
+async function promptForSearchName(suggestedName) {
+  if (!window.Swal) {
+    return window.prompt('Nombre para esta búsqueda', suggestedName);
+  }
+
+  const swalTheme = getSwalTheme();
+  const result = await window.Swal.fire({
+    title: 'Guardar búsqueda',
+    text: 'Asigna un nombre claro para reutilizar estos filtros después.',
+    input: 'text',
+    inputValue: suggestedName,
+    inputPlaceholder: 'Nombre de la búsqueda',
+    showCancelButton: true,
+    confirmButtonText: 'Guardar',
+    cancelButtonText: 'Cancelar',
+    background: swalTheme.background,
+    color: swalTheme.color,
+    confirmButtonColor: swalTheme.confirmButtonColor,
+    cancelButtonColor: swalTheme.cancelButtonColor,
+    inputValidator: (value) => (!value.trim() ? 'Escribe un nombre para la búsqueda.' : null),
+  });
+
+  return result.isConfirmed ? result.value : null;
+}
+
+async function confirmAction({ title, text, confirmButtonText = 'Confirmar' }) {
+  if (!window.Swal) {
+    return window.confirm(`${title}\n\n${text}`);
+  }
+
+  const swalTheme = getSwalTheme();
+  const result = await window.Swal.fire({
+    title,
+    text,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText,
+    cancelButtonText: 'Cancelar',
+    background: swalTheme.background,
+    color: swalTheme.color,
+    iconColor: '#f59e0b',
+    confirmButtonColor: swalTheme.confirmButtonColor,
+    cancelButtonColor: swalTheme.cancelButtonColor,
+  });
+
+  return result.isConfirmed;
 }
 
 function setLoading(isLoading, label = 'Cargando…') {
@@ -204,6 +327,16 @@ function setLoading(isLoading, label = 'Cargando…') {
   document.querySelectorAll('button').forEach((button) => {
     button.disabled = isLoading && button.type === 'submit';
   });
+}
+
+function togglePasswordVisibility(button) {
+  const input = document.getElementById(button.dataset.passwordToggle);
+  if (!input) return;
+
+  const willShow = input.type === 'password';
+  input.type = willShow ? 'text' : 'password';
+  button.setAttribute('aria-label', willShow ? 'Ocultar contraseña' : 'Mostrar contraseña');
+  button.setAttribute('aria-pressed', String(willShow));
 }
 
 async function apiRequest(path, options = {}) {
@@ -281,7 +414,7 @@ function formatDate(value) {
 
   return new Intl.DateTimeFormat('es-CO', {
     year: 'numeric',
-    month: 'short',
+    month: '2-digit',
     day: '2-digit',
   }).format(date);
 }
@@ -303,11 +436,177 @@ function safeText(value, fallback = 'No disponible') {
   return String(value);
 }
 
+function compactJoin(values, separator = ' · ') {
+  return values
+    .map((value) => safeText(value, ''))
+    .filter(Boolean)
+    .join(separator) || 'No disponible';
+}
+
+function escapeHtml(value) {
+  return safeText(value, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function rawValue(item, field, fallback = 'No disponible') {
+  const value = item.raw?.[field];
+  if (value && typeof value === 'object' && 'url' in value) {
+    return safeText(value.url, fallback);
+  }
+  return safeText(value, fallback);
+}
+
+function detailRow(label, value) {
+  return `<div class="detail-row"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`;
+}
+
+function detailSection(title, rows, icon = '') {
+  const visibleRows = rows.filter(([, value]) => safeText(value, '') !== '');
+  if (!visibleRows.length) return '';
+
+  return `
+    <section class="detail-section">
+      <h3>${icon ? `<span class="detail-section-icon">${escapeHtml(icon)}</span>` : ''}${escapeHtml(title)}</h3>
+      <dl>${visibleRows.map(([label, value]) => detailRow(label, value)).join('')}</dl>
+    </section>
+  `;
+}
+
+function getSourceUrl(item) {
+  return item.url || rawValue(item, 'urlproceso', '');
+}
+
+function buildDetailHtml(item) {
+  const processReference = rawValue(item, 'referencia_del_proceso', '');
+  const processId = item.id || rawValue(item, 'id_del_proceso', '');
+  const location = item.location || compactJoin([rawValue(item, 'ciudad_entidad', ''), rawValue(item, 'departamento_entidad', '')], ', ');
+
+  return `
+    <div class="convocatoria-detail">
+      <header class="detail-header">
+        <div class="detail-header-topline">
+          <span class="detail-entity-chip"><span aria-hidden="true">🏛️</span>${escapeHtml(safeText(item.entity, 'Entidad'))}</span>
+          <span class="detail-status-chip"><span aria-hidden="true">●</span>${escapeHtml(safeText(item.openingStatus || item.procedureStatus, 'Sin estado'))}</span>
+          <span class="detail-muted-chip"><span aria-hidden="true">📌</span>${escapeHtml(safeText(item.status, 'Sin fase'))}</span>
+        </div>
+        <h2>${escapeHtml(safeText(item.fullTitle || item.title, 'Convocatoria sin título'))}</h2>
+        <p>${escapeHtml(safeText(item.description, 'Sin descripción disponible.'))}</p>
+      </header>
+
+      <div class="detail-summary">
+        <div class="detail-summary-card detail-summary-card-wide"><span><i aria-hidden="true">🏛️</i> Entidad contratante</span><strong>${escapeHtml(safeText(item.entityFull || item.entity, 'Entidad no disponible'))}</strong></div>
+        <div class="detail-summary-card detail-summary-card-value"><span><i aria-hidden="true">💰</i> Valor estimado</span><strong>${escapeHtml(formatCurrency(item.amount))}</strong></div>
+        <div class="detail-summary-card"><span><i aria-hidden="true">📍</i> Ubicación</span><strong>${escapeHtml(location)}</strong></div>
+        <div class="detail-summary-card"><span><i aria-hidden="true">⚖️</i> Modalidad</span><strong>${escapeHtml(safeText(item.modality, 'No disponible'))}</strong></div>
+        <div class="detail-summary-card"><span><i aria-hidden="true">📄</i> Contrato</span><strong>${escapeHtml(safeText(item.contractType, 'No disponible'))}</strong></div>
+        <div class="detail-summary-card"><span><i aria-hidden="true">📅</i> Publicado</span><strong>${escapeHtml(formatDate(item.publicationDate))}</strong></div>
+      </div>
+
+      <div class="detail-process-strip" aria-label="Identificadores del proceso">
+        <span><strong>🔎 Proceso</strong>${escapeHtml(safeText(processId, 'No disponible'))}</span>
+        <span><strong># Referencia</strong>${escapeHtml(safeText(processReference, 'No disponible'))}</span>
+        <span><strong>⏱️ Duración</strong>${escapeHtml(safeText(item.duration, 'No disponible'))}</span>
+        <span><strong>✓ Adjudicado</strong>${escapeHtml(safeText(item.awarded, 'No disponible'))}</span>
+      </div>
+
+      <div class="detail-section-grid">
+      ${detailSection('Datos de la entidad', [
+        ['Entidad', item.entityFull || rawValue(item, 'entidad', '')],
+        ['NIT', rawValue(item, 'nit_entidad', '')],
+        ['Código entidad', rawValue(item, 'codigo_entidad', '')],
+        ['Ubicación', location],
+        ['Orden', rawValue(item, 'ordenentidad', '')],
+        ['Código PCI', rawValue(item, 'codigo_pci', '')],
+      ], '🏛️')}
+      ${detailSection('Datos del proceso', [
+        ['ID proceso', item.id || rawValue(item, 'id_del_proceso', '')],
+        ['Referencia', rawValue(item, 'referencia_del_proceso', '')],
+        ['PPI', rawValue(item, 'ppi', '')],
+        ['Portafolio', rawValue(item, 'id_del_portafolio', '')],
+        ['Número de lotes', rawValue(item, 'numero_de_lotes', '')],
+      ], '🔎')}
+      ${detailSection('Modalidad y contrato', [
+        ['Modalidad', item.modality || rawValue(item, 'modalidad_de_contratacion', '')],
+        ['Justificación', rawValue(item, 'justificaci_n_modalidad_de', '')],
+        ['Tipo de contrato', item.contractType || rawValue(item, 'tipo_de_contrato', '')],
+        ['Subtipo', rawValue(item, 'subtipo_de_contrato', '')],
+        ['Categoría principal', rawValue(item, 'codigo_principal_de_categoria', '')],
+        ['Categorías adicionales', rawValue(item, 'categorias_adicionales', '')],
+      ], '⚖️')}
+      ${detailSection('Fechas y ejecución', [
+        ['Publicación', formatDate(item.publicationDate || rawValue(item, 'fecha_de_publicacion_del', ''))],
+        ['Última publicación', formatDate(rawValue(item, 'fecha_de_ultima_publicaci', ''))],
+        ['Publicación fase 3', formatDate(rawValue(item, 'fecha_de_publicacion_fase_3', ''))],
+        ['Duración', item.duration || compactJoin([rawValue(item, 'duracion', ''), rawValue(item, 'unidad_de_duracion', '')], ' ')],
+        ['Ciudad unidad ejecutora', rawValue(item, 'ciudad_de_la_unidad_de', '')],
+        ['Unidad ejecutora', rawValue(item, 'nombre_de_la_unidad_de', '')],
+      ], '📅')}
+      ${detailSection('Participación e interacción', [
+        ['Proveedores invitados', rawValue(item, 'proveedores_invitados', '')],
+        ['Con invitación', rawValue(item, 'proveedores_con_invitacion', '')],
+        ['Visualizaciones', rawValue(item, 'visualizaciones_del', '')],
+        ['Manifestaron interés', rawValue(item, 'proveedores_que_manifestaron', '')],
+        ['Respuestas al procedimiento', rawValue(item, 'respuestas_al_procedimiento', '')],
+        ['Respuestas externas', rawValue(item, 'respuestas_externas', '')],
+        ['Respuestas a ofertas', rawValue(item, 'conteo_de_respuestas_a_ofertas', '')],
+        ['Proveedores únicos', rawValue(item, 'proveedores_unicos_con', '')],
+      ], '👥')}
+      ${detailSection('Adjudicación', [
+        ['Adjudicado', item.awarded || rawValue(item, 'adjudicado', '')],
+        ['ID adjudicación', rawValue(item, 'id_adjudicacion', '')],
+        ['Valor adjudicación', formatCurrency(rawValue(item, 'valor_total_adjudicacion', ''))],
+        ['Adjudicador', rawValue(item, 'nombre_del_adjudicador', '')],
+        ['Proveedor', rawValue(item, 'nombre_del_proveedor', '')],
+        ['NIT proveedor', rawValue(item, 'nit_del_proveedor_adjudicado', '')],
+        ['Código proveedor', rawValue(item, 'codigoproveedor', '')],
+        ['Ubicación proveedor', compactJoin([rawValue(item, 'ciudad_proveedor', ''), rawValue(item, 'departamento_proveedor', '')], ', ')],
+      ], '✓')}
+      </div>
+    </div>
+  `;
+}
+
+async function openConvocatoriaDetail(item) {
+  if (!window.Swal) {
+    window.alert(`${safeText(item.fullTitle || item.title, 'Convocatoria sin título')}\n\n${safeText(item.description, 'Sin descripción disponible.')}`);
+    return;
+  }
+
+  const sourceUrl = getSourceUrl(item);
+  const swalTheme = getSwalTheme();
+  const result = await window.Swal.fire({
+    html: buildDetailHtml(item),
+    width: 'min(1240px, calc(100vw - 44px))',
+    showConfirmButton: true,
+    showDenyButton: Boolean(sourceUrl),
+    confirmButtonText: 'Cerrar',
+    denyButtonText: 'Abrir proceso oficial',
+    background: swalTheme.background,
+    color: swalTheme.color,
+    confirmButtonColor: swalTheme.confirmButtonColor,
+    denyButtonColor: swalTheme.denyButtonColor,
+    customClass: {
+      popup: 'detail-modal',
+      actions: 'detail-modal-actions',
+      confirmButton: 'detail-close-button',
+      denyButton: 'detail-official-button',
+    },
+  });
+
+  if (result.isDenied && sourceUrl) {
+    window.open(sourceUrl, '_blank', 'noopener,noreferrer');
+  }
+}
+
 function normalizeForBookmark(convocatoria) {
   return {
     externalId: safeText(convocatoria.id, ''),
     title: convocatoria.title || null,
-    entityName: convocatoria.entity || null,
+    entityName: convocatoria.entityFull || convocatoria.entity || null,
     status: convocatoria.status || null,
     processDate: convocatoria.publicationDate || null,
     amount: convocatoria.amount,
@@ -332,29 +631,39 @@ function renderResults() {
     const fragment = elements.resultCardTemplate.content.cloneNode(true);
     const card = fragment.querySelector('.result-card');
     const title = fragment.querySelector('.result-title');
+    const entityPill = fragment.querySelector('.result-entity-pill');
+    const opening = fragment.querySelector('.result-opening');
     const status = fragment.querySelector('.result-status');
+    const location = fragment.querySelector('.result-location');
+    const context = fragment.querySelector('.result-context');
     const date = fragment.querySelector('.result-date');
-    const entity = fragment.querySelector('.result-entity');
     const amount = fragment.querySelector('.result-amount');
-    const id = fragment.querySelector('.result-id');
+    const duration = fragment.querySelector('.result-duration');
+    const awarded = fragment.querySelector('.result-awarded');
     const link = fragment.querySelector('.result-link');
+    const detailButton = fragment.querySelector('.result-detail-button');
     const bookmarkButton = fragment.querySelector('.bookmark-button');
 
     title.textContent = safeText(item.title, 'Convocatoria sin título');
+    entityPill.textContent = safeText(item.entity, 'Entidad no disponible');
+    opening.textContent = safeText(item.openingStatus, 'Sin apertura');
     status.textContent = safeText(item.status, 'Sin estado');
+    location.textContent = safeText(item.location, 'Ubicación no disponible');
+    context.textContent = compactJoin([item.modality, item.contractType]);
     date.textContent = formatDate(item.publicationDate);
-    entity.textContent = safeText(item.entity, 'Entidad no disponible');
     amount.textContent = formatCurrency(item.amount);
-    id.textContent = safeText(item.id, 'Sin ID');
+    duration.textContent = safeText(item.duration, 'No disponible');
+    awarded.textContent = safeText(item.awarded, 'No disponible');
 
     if (item.url) {
       link.href = item.url;
     } else {
       link.removeAttribute('href');
       link.setAttribute('aria-disabled', 'true');
-      link.textContent = 'Sin fuente';
+      link.textContent = 'Sin enlace';
     }
 
+    detailButton.addEventListener('click', () => openConvocatoriaDetail(item));
     bookmarkButton.addEventListener('click', () => saveBookmark(item));
     card.dataset.externalId = item.id || '';
     elements.resultsList.appendChild(fragment);
@@ -367,7 +676,7 @@ function renderBookmarks() {
 
   if (!state.bookmarks.length) {
     elements.bookmarksList.className = 'compact-list empty-state';
-    elements.bookmarksList.textContent = 'No hay bookmarks todavía.';
+    elements.bookmarksList.textContent = 'No hay convocatorias guardadas todavía.';
     return;
   }
 
@@ -558,13 +867,13 @@ async function saveBookmark(convocatoria) {
     return;
   }
 
-  setLoading(true, 'Guardando bookmark…');
+  setLoading(true, 'Guardando convocatoria…');
   try {
     await apiRequest('/bookmarks', {
       method: 'POST',
       body: JSON.stringify({ convocatoria: normalizeForBookmark(convocatoria) }),
     });
-    showMessage('Convocatoria guardada como bookmark.', 'success');
+    showMessage('Convocatoria guardada.', 'success');
     await refreshBookmarks();
   } catch (error) {
     showMessage(error.message, 'error');
@@ -589,10 +898,18 @@ async function refreshSavedSearches() {
 }
 
 async function deleteBookmark(id) {
-  setLoading(true, 'Eliminando bookmark…');
+  const confirmed = await confirmAction({
+    title: 'Eliminar convocatoria',
+    text: 'Esta convocatoria saldrá de tus guardadas.',
+    confirmButtonText: 'Eliminar',
+  });
+
+  if (!confirmed) return;
+
+  setLoading(true, 'Eliminando convocatoria…');
   try {
     await apiRequest(`/bookmarks/${id}`, { method: 'DELETE' });
-    showMessage('Bookmark eliminado.', 'success');
+    showMessage('Convocatoria eliminada.', 'success');
     await refreshBookmarks();
   } catch (error) {
     showMessage(error.message, 'error');
@@ -612,7 +929,7 @@ async function saveCurrentSearch() {
   const suggestedName = [filters.q, filters.entidad, filters.estado]
     .filter(Boolean)
     .join(' · ') || 'Búsqueda SECOP';
-  const name = window.prompt('Nombre para esta búsqueda', suggestedName);
+  const name = await promptForSearchName(suggestedName);
 
   if (!name || !name.trim()) return;
 
@@ -632,6 +949,14 @@ async function saveCurrentSearch() {
 }
 
 async function deleteSavedSearch(id) {
+  const confirmed = await confirmAction({
+    title: 'Eliminar búsqueda',
+    text: 'Esta búsqueda guardada dejará de estar disponible.',
+    confirmButtonText: 'Eliminar',
+  });
+
+  if (!confirmed) return;
+
   setLoading(true, 'Eliminando búsqueda…');
   try {
     await apiRequest(`/saved-searches/${id}`, { method: 'DELETE' });
@@ -661,8 +986,13 @@ function bindEvents() {
 
   window.addEventListener('popstate', renderRoute);
 
+  elements.themeToggleButton?.addEventListener('click', toggleTheme);
+
   elements.registerForm.addEventListener('submit', handleRegister);
   elements.loginForm.addEventListener('submit', handleLogin);
+  elements.passwordToggleButtons.forEach((button) => {
+    button.addEventListener('click', () => togglePasswordVisibility(button));
+  });
   elements.searchForm.addEventListener('submit', handleSearchSubmit);
   elements.logoutButton.addEventListener('click', () => {
     clearSession();
@@ -690,6 +1020,7 @@ function bindEvents() {
 }
 
 function init() {
+  applyTheme(state.theme);
   bindEvents();
   renderRoute();
   renderResults();

@@ -96,6 +96,9 @@ portal-convocatorias-publicas/
     index.html               # Estructura visual
     styles.css               # Diseño responsive
     app.js                   # Estado, sesión y consumo de API
+  Dockerfile                 # Imagen única: backend Express + frontend estático
+  docker-compose.yml         # Servicio único con volumen para SQLite
+  .dockerignore              # Exclusiones del contexto de build
   README.md
   SOUL.md
 ```
@@ -118,6 +121,7 @@ Flujo general:
 
 - Node.js 18 o superior recomendado.
 - npm.
+- Docker y Docker Compose si se ejecuta en contenedor.
 - Acceso a internet para consultar datos.gov.co.
 - Navegador moderno.
 - Puerto local `3000` disponible.
@@ -175,7 +179,57 @@ cd backend
 cp .env.example .env
 ```
 
-## 8. Instalación del backend
+## 8. Ejecución con Docker en un solo contenedor
+
+La aplicación queda dockerizada en una única imagen que ejecuta el backend Express y sirve el frontend estático desde el mismo proceso Node.js.
+
+Desde la carpeta del proyecto:
+
+```bash
+cd 3-challenge/portal-convocatorias-publicas
+docker compose up --build
+```
+
+Abrir en el navegador:
+
+```text
+http://localhost:3000
+```
+
+La API queda disponible en:
+
+```text
+http://localhost:3000/api
+```
+
+La base de datos SQLite se persiste en el volumen Docker `portal-data`, montado dentro del contenedor en:
+
+```text
+/app/backend/data/portal.db
+```
+
+También se puede construir y ejecutar sin Compose:
+
+```bash
+docker build -t portal-convocatorias-publicas .
+docker run --rm -p 3000:3000 \
+  -e JWT_SECRET=change-me-in-docker-local \
+  -v portal-convocatorias-data:/app/backend/data \
+  portal-convocatorias-publicas
+```
+
+Variables configurables para Docker:
+
+- `JWT_SECRET`
+- `JWT_EXPIRES_IN`
+- `SOCRATA_BASE_URL`
+- `SOCRATA_APP_TOKEN`
+- `REQUEST_TIMEOUT_MS`
+- `DEFAULT_PAGE_SIZE`
+- `MAX_PAGE_SIZE`
+- `CORS_ORIGIN`
+
+## 9. Instalación del backend
 
 Desde la carpeta del proyecto:
 
@@ -186,7 +240,7 @@ npm install
 
 Esto instala las dependencias necesarias para Express, SQLite, JWT, hashing de contraseñas y utilidades del servidor.
 
-## 9. Ejecución del backend
+## 10. Ejecución del backend
 
 Desde `backend/`:
 
@@ -208,7 +262,7 @@ http://localhost:3000/api
 
 En el arranque, la aplicación inicializa la base de datos SQLite y crea las tablas necesarias si aún no existen.
 
-## 10. Ejecución del frontend
+## 11. Ejecución del frontend
 
 El frontend está en:
 
@@ -236,7 +290,7 @@ El frontend consume la API local en:
 http://localhost:3000/api
 ```
 
-## 11. Endpoints principales
+## 12. Endpoints principales
 
 ### Salud
 
@@ -404,7 +458,7 @@ DELETE /api/saved-searches/:id
 Authorization: Bearer JWT
 ```
 
-## 12. Integración con datos.gov.co / SECOP
+## 13. Integración con datos.gov.co / SECOP
 
 La integración usa el dataset público:
 
@@ -442,7 +496,7 @@ Campos SECOP usados para normalizar resultados:
 
 La normalización evita que el frontend dependa directamente de los nombres crudos del dataset. Si un campo no existe o viene vacío, la aplicación devuelve `null` para ese dato y mantiene la fila original en `raw`.
 
-## 13. Flujo funcional de la aplicación
+## 14. Flujo funcional de la aplicación
 
 1. El usuario abre `http://localhost:3000`.
 2. El usuario se registra o inicia sesión.
@@ -460,7 +514,7 @@ La normalización evita que el frontend dependa directamente de los nombres crud
 14. El usuario puede eliminar bookmarks o búsquedas guardadas.
 15. El usuario puede cerrar sesión.
 
-## 14. Notas de ejecución local
+## 15. Notas de ejecución local
 
 - El backend y el frontend se ejecutan desde el mismo servidor local.
 - La URL principal es `http://localhost:3000`.
@@ -472,8 +526,9 @@ La normalización evita que el frontend dependa directamente de los nombres crud
 - `SOCRATA_APP_TOKEN` es opcional para consultas básicas.
 - La consulta SECOP requiere conexión a internet.
 - El frontend guarda la sesión localmente; cerrar sesión elimina el token del navegador.
+- Con Docker Compose, los datos sobreviven reinicios porque SQLite vive en el volumen `portal-data`.
 
-## 15. Consideraciones AI-First
+## 16. Consideraciones AI-First
 
 Este proyecto fue construido siguiendo un flujo AI-First con Hermes como agente principal.
 
