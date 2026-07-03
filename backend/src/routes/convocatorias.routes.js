@@ -5,6 +5,7 @@ const asyncHandler = require('../utils/asyncHandler');
 
 const router = express.Router();
 
+router.get('/count', authRequired, asyncHandler(convocatoriasController.count));
 router.get('/search', authRequired, asyncHandler(convocatoriasController.search));
 
 module.exports = router;

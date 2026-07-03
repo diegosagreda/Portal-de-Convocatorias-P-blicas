@@ -301,6 +301,7 @@ Resolución: registro y login devuelven un JWT. El frontend lo guarda en `localS
 - Integración real con datos.gov.co / SECOP.
 - Consultas SODA contra el dataset `p6dx-8zbt`.
 - Filtros por texto libre, entidad, estado, fecha desde, fecha hasta y límite.
+- Paginación con navegación por páginas, `offset` y conteo visible de resultados filtrados.
 - Normalización de convocatorias a `{ id, title, entity, status, amount, publicationDate, url, raw }`.
 - Manejo de campos faltantes como `null`.
 - Persistencia de bookmarks por usuario.
@@ -317,7 +318,6 @@ Resolución: registro y login devuelven un JWT. El frontend lo guarda en `localS
 
 ## Qué mejoraría en una fase 2
 
-- Mejor paginación con navegación por páginas, `offset` y conteo visible de resultados.
 - Más datasets SECOP para cubrir diferentes modalidades, contratos y etapas del proceso público.
 - Dashboard de oportunidades con métricas por entidad, estado, monto, departamento y fechas.
 - Alertas por correo para búsquedas guardadas o nuevas oportunidades relevantes.
@@ -330,4 +330,4 @@ Resolución: registro y login devuelven un JWT. El frontend lo guarda en `localS
 
 ## Enlace al repositorio
 
-Pendiente: [URL del repositorio]
+Pendiente: https://github.com/diegosagreda/Portal-de-Convocatorias-P-blicas

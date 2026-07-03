@@ -26,6 +26,8 @@ const state = {
   resultsPage: 1,
   resultsPerPage: 10,
   resultsHasNextPage: false,
+  resultsTotal: null,
+  resultsCountKey: '',
   searchFilters: {},
   bookmarks: [],
   bookmarksPage: 1,
@@ -235,6 +237,8 @@ function clearSession() {
   state.results = [];
   state.resultsPage = 1;
   state.resultsHasNextPage = false;
+  state.resultsTotal = null;
+  state.resultsCountKey = '';
   state.searchFilters = {};
   state.bookmarks = [];
   state.bookmarksPage = 1;
@@ -568,6 +572,21 @@ function buildSearchQuery(filters) {
   return params.toString();
 }
 
+function getCountKey(filters = state.searchFilters) {
+  return JSON.stringify(Object.entries(filters).sort(([left], [right]) => left.localeCompare(right)));
+}
+
+async function refreshResultsTotal() {
+  const countKey = getCountKey();
+  if (state.resultsCountKey === countKey && state.resultsTotal !== null) return state.resultsTotal;
+
+  const query = buildSearchQuery(state.searchFilters);
+  const response = await apiRequest(`/convocatorias/count${query ? `?${query}` : ''}`);
+  state.resultsTotal = Number(response.total) || 0;
+  state.resultsCountKey = countKey;
+  return state.resultsTotal;
+}
+
 function formatDate(value) {
   if (!value) return 'Sin fecha';
   const date = new Date(value);
@@ -590,6 +609,12 @@ function formatCurrency(value) {
     currency: 'COP',
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+function formatInteger(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '0';
+  return new Intl.NumberFormat('es-CO').format(number);
 }
 
 function safeText(value, fallback = 'No disponible') {
@@ -859,7 +884,10 @@ function renderPaginationControls() {
   if (!elements.paginationControls) return;
   elements.paginationControls.innerHTML = '';
 
-  if (!state.results.length || (state.resultsPage === 1 && !state.resultsHasNextPage)) {
+  const total = state.resultsTotal ?? state.results.length;
+  const totalPages = Math.max(Math.ceil(total / state.resultsPerPage), 1);
+
+  if (!state.results.length || totalPages <= 1) {
     elements.paginationControls.hidden = true;
     return;
   }
@@ -872,11 +900,11 @@ function renderPaginationControls() {
   const end = start + state.results.length - 1;
 
   const rangeInfo = document.createElement('span');
-  rangeInfo.textContent = `${start}-${end}`;
+  rangeInfo.textContent = `${formatInteger(start)}-${formatInteger(end)} de ${formatInteger(total)}`;
 
   const pageBadge = document.createElement('span');
   pageBadge.className = 'pagination-current';
-  pageBadge.textContent = `Página ${state.resultsPage}`;
+  pageBadge.textContent = `Página ${state.resultsPage} de ${totalPages}`;
 
   pageInfo.append(rangeInfo, pageBadge);
 
@@ -887,18 +915,59 @@ function renderPaginationControls() {
   previousButton.disabled = state.resultsPage === 1;
   previousButton.addEventListener('click', () => changeResultsPage(state.resultsPage - 1));
 
+  const pageButtons = document.createElement('span');
+  pageButtons.className = 'pagination-pages';
+  getVisibleResultPages(state.resultsPage, totalPages).forEach((page) => {
+    if (page === 'ellipsis') {
+      const ellipsis = document.createElement('span');
+      ellipsis.className = 'pagination-ellipsis';
+      ellipsis.textContent = '...';
+      pageButtons.appendChild(ellipsis);
+      return;
+    }
+
+    const pageButton = document.createElement('button');
+    pageButton.className = 'button button-ghost button-small pagination-page-button';
+    pageButton.type = 'button';
+    pageButton.textContent = String(page);
+    pageButton.setAttribute('aria-label', `Ir a página ${page}`);
+    pageButton.classList.toggle('active', page === state.resultsPage);
+    pageButton.disabled = page === state.resultsPage;
+    pageButton.addEventListener('click', () => changeResultsPage(page));
+    pageButtons.appendChild(pageButton);
+  });
+
   const nextButton = document.createElement('button');
   nextButton.className = 'button button-ghost button-small';
   nextButton.type = 'button';
   nextButton.textContent = 'Siguiente';
-  nextButton.disabled = !state.resultsHasNextPage;
+  nextButton.disabled = state.resultsPage >= totalPages;
   nextButton.addEventListener('click', () => changeResultsPage(state.resultsPage + 1));
 
-  elements.paginationControls.append(previousButton, pageInfo, nextButton);
+  elements.paginationControls.append(previousButton, pageButtons, pageInfo, nextButton);
+}
+
+function getVisibleResultPages(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  const pages = new Set([1, totalPages]);
+  for (let page = currentPage - 1; page <= currentPage + 1; page += 1) {
+    if (page > 1 && page < totalPages) pages.add(page);
+  }
+
+  return Array.from(pages)
+    .sort((left, right) => left - right)
+    .flatMap((page, index, items) => {
+      if (index === 0) return [page];
+      return page - items[index - 1] > 1 ? ['ellipsis', page] : [page];
+    });
 }
 
 async function changeResultsPage(page) {
-  const nextPage = Math.max(page, 1);
+  const totalPages = Math.max(Math.ceil((state.resultsTotal ?? state.results.length) / state.resultsPerPage), 1);
+  const nextPage = Math.min(Math.max(page, 1), totalPages);
   if (nextPage === state.resultsPage || state.loading) return;
   await fetchResultsPage(nextPage);
   elements.resultsList?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1142,14 +1211,21 @@ async function fetchResultsPage(page = 1, { showSummary = false } = {}) {
 
   setSearchLoading(true);
   try {
-    const response = await apiRequest(`/convocatorias/search?${query}`);
+    const countKey = getCountKey();
+    const needsCount = state.resultsCountKey !== countKey || state.resultsTotal === null;
+    const [response] = await Promise.all([
+      apiRequest(`/convocatorias/search?${query}`),
+      needsCount ? refreshResultsTotal() : Promise.resolve(state.resultsTotal),
+    ]);
     const data = response.data || [];
     state.results = data.slice(0, state.resultsPerPage);
-    state.resultsHasNextPage = data.length > state.resultsPerPage;
+    state.resultsHasNextPage = state.resultsTotal !== null
+      ? nextPage * state.resultsPerPage < state.resultsTotal
+      : data.length > state.resultsPerPage;
     state.resultsPage = nextPage;
     renderResults();
     if (showSummary) {
-      showMessage(`Consulta completada: ${state.results.length} resultado(s) en esta página.`, 'success');
+      showMessage(`Consulta completada: ${formatInteger(state.resultsTotal)} resultado(s).`, 'success');
     }
   } catch (error) {
     showMessage(error.message, 'error');
@@ -1284,6 +1360,8 @@ function clearSearchForm() {
   state.results = [];
   state.resultsPage = 1;
   state.resultsHasNextPage = false;
+  state.resultsTotal = null;
+  state.resultsCountKey = '';
   state.searchFilters = {};
   renderResults();
 }

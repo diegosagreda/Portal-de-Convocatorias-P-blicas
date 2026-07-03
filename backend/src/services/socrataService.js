@@ -2,6 +2,10 @@ const config = require('../config');
 const AppError = require('../utils/AppError');
 const { parseLimit, parseOffset, sanitizeFilters } = require('../utils/validators');
 
+const COUNT_CACHE_TTL_MS = 10 * 60 * 1000;
+const countCache = new Map();
+const countRequests = new Map();
+
 const FIELD_MAP = Object.freeze({
   id: 'id_del_proceso',
   alternateId: 'referencia_del_proceso',
@@ -171,16 +175,15 @@ function normalizeConvocatoria(row) {
   };
 }
 
-async function searchConvocatorias(query) {
-  const filters = sanitizeFilters(query);
-  const limit = parseLimit(query.limit, config.socrata.defaultPageSize, config.socrata.maxPageSize);
-  const offset = parseOffset(query.offset);
+function getSocrataHeaders() {
+  const headers = {};
+  if (config.socrata.appToken) {
+    headers['X-App-Token'] = config.socrata.appToken;
+  }
+  return headers;
+}
 
-  const url = new URL(config.socrata.baseUrl);
-  url.searchParams.set('$limit', String(limit));
-  url.searchParams.set('$offset', String(offset));
-  url.searchParams.set('$order', `${FIELD_MAP.date} DESC`);
-
+function applyFilterParams(url, filters) {
   const where = buildWhere(filters);
   if (where) {
     url.searchParams.set('$where', where);
@@ -189,19 +192,16 @@ async function searchConvocatorias(query) {
   if (filters.q) {
     url.searchParams.set('$q', filters.q);
   }
+}
 
-  const headers = {};
-  if (config.socrata.appToken) {
-    headers['X-App-Token'] = config.socrata.appToken;
-  }
-
+async function fetchSocrataJson(url) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.socrata.timeoutMs);
 
   let response;
   try {
     response = await fetch(url, {
-      headers,
+      headers: getSocrataHeaders(),
       signal: controller.signal,
     });
   } catch (error) {
@@ -221,7 +221,21 @@ async function searchConvocatorias(query) {
     });
   }
 
-  const rows = await response.json();
+  return response.json();
+}
+
+async function searchConvocatorias(query) {
+  const filters = sanitizeFilters(query);
+  const limit = parseLimit(query.limit, config.socrata.defaultPageSize, config.socrata.maxPageSize);
+  const offset = parseOffset(query.offset);
+
+  const url = new URL(config.socrata.baseUrl);
+  url.searchParams.set('$limit', String(limit));
+  url.searchParams.set('$offset', String(offset));
+  url.searchParams.set('$order', `${FIELD_MAP.date} DESC`);
+  applyFilterParams(url, filters);
+
+  const rows = await fetchSocrataJson(url);
   if (!Array.isArray(rows)) {
     throw new AppError('Respuesta inesperada de datos.gov.co', 502, 'SOCRATA_INVALID_PAYLOAD');
   }
@@ -239,8 +253,56 @@ async function searchConvocatorias(query) {
   };
 }
 
+async function countConvocatorias(query = {}) {
+  const filters = sanitizeFilters(query);
+  const cacheKey = JSON.stringify(filters);
+  const cached = countCache.get(cacheKey);
+
+  if (cached && Date.now() - cached.fetchedAt < COUNT_CACHE_TTL_MS) {
+    return {
+      total: cached.total,
+      cached: true,
+      filters,
+      fetchedAt: new Date(cached.fetchedAt).toISOString(),
+    };
+  }
+
+  if (countRequests.has(cacheKey)) return countRequests.get(cacheKey);
+
+  const request = (async () => {
+    const url = new URL(config.socrata.baseUrl);
+    url.searchParams.set('$select', 'count(*)');
+    applyFilterParams(url, filters);
+
+    const rows = await fetchSocrataJson(url);
+    const total = Number(rows?.[0]?.count);
+
+    if (!Number.isFinite(total)) {
+      throw new AppError('Respuesta inesperada de conteo desde datos.gov.co', 502, 'SOCRATA_INVALID_PAYLOAD');
+    }
+
+    countCache.set(cacheKey, {
+      total,
+      fetchedAt: Date.now(),
+    });
+
+    return {
+      total,
+      cached: false,
+      filters,
+      fetchedAt: new Date().toISOString(),
+    };
+  })().finally(() => {
+    countRequests.delete(cacheKey);
+  });
+
+  countRequests.set(cacheKey, request);
+  return request;
+}
+
 module.exports = {
   FIELD_MAP,
+  countConvocatorias,
   normalizeConvocatoria,
   searchConvocatorias,
 };
