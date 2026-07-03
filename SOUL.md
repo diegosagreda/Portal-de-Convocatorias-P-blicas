@@ -302,6 +302,7 @@ Resolución: registro y login devuelven un JWT. El frontend lo guarda en `localS
 - Consultas SODA contra el dataset `p6dx-8zbt`.
 - Filtros por texto libre, entidad, estado, fecha desde, fecha hasta y límite.
 - Paginación con navegación por páginas, `offset` y conteo visible de resultados filtrados.
+- Cache controlado de consultas SECOP para mejorar tiempos de respuesta y reducir llamadas repetidas.
 - Normalización de convocatorias a `{ id, title, entity, status, amount, publicationDate, url, raw }`.
 - Manejo de campos faltantes como `null`.
 - Persistencia de bookmarks por usuario.
@@ -324,7 +325,6 @@ Resolución: registro y login devuelven un JWT. El frontend lo guarda en `localS
 - Perfil avanzado con preferencias, entidades favoritas y criterios de interés.
 - Deploy en nube con base de datos administrada, configuración segura y dominio público.
 - Manejo avanzado de sesión con cookies `HttpOnly`, expiración renovable y cierre de sesiones activas.
-- Cache controlado de consultas SECOP para mejorar tiempos de respuesta y reducir llamadas repetidas.
 - Exportación de resultados a CSV o PDF.
 - Etiquetas y notas personales sobre bookmarks.
 

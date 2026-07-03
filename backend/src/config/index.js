@@ -30,6 +30,9 @@ const config = {
     timeoutMs: integerFromEnv('REQUEST_TIMEOUT_MS', 10000),
     defaultPageSize: integerFromEnv('DEFAULT_PAGE_SIZE', 20),
     maxPageSize: integerFromEnv('MAX_PAGE_SIZE', 50),
+    cacheTtlMs: integerFromEnv('SOCRATA_CACHE_TTL_MS', 5 * 60 * 1000),
+    countCacheTtlMs: integerFromEnv('SOCRATA_COUNT_CACHE_TTL_MS', 10 * 60 * 1000),
+    cacheMaxEntries: integerFromEnv('SOCRATA_CACHE_MAX_ENTRIES', 120),
   },
   cors: {
     origin: process.env.CORS_ORIGIN || 'http://localhost:3000',

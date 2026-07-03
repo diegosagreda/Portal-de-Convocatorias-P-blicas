@@ -2,7 +2,11 @@ const config = require('../config');
 const AppError = require('../utils/AppError');
 const { parseLimit, parseOffset, sanitizeFilters } = require('../utils/validators');
 
-const COUNT_CACHE_TTL_MS = 10 * 60 * 1000;
+const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_COUNT_CACHE_TTL_MS = 10 * 60 * 1000;
+const DEFAULT_CACHE_MAX_ENTRIES = 120;
+const searchCache = new Map();
+const searchRequests = new Map();
 const countCache = new Map();
 const countRequests = new Map();
 
@@ -175,6 +179,46 @@ function normalizeConvocatoria(row) {
   };
 }
 
+function getCacheSettings() {
+  return {
+    searchTtlMs: Math.max(config.socrata.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS, 0),
+    countTtlMs: Math.max(config.socrata.countCacheTtlMs ?? DEFAULT_COUNT_CACHE_TTL_MS, 0),
+    maxEntries: Math.max(config.socrata.cacheMaxEntries ?? DEFAULT_CACHE_MAX_ENTRIES, 1),
+  };
+}
+
+function pruneCache(cache, maxEntries) {
+  while (cache.size > maxEntries) {
+    const oldestKey = cache.keys().next().value;
+    cache.delete(oldestKey);
+  }
+}
+
+function getCachedValue(cache, key, ttlMs) {
+  if (ttlMs <= 0) return null;
+
+  const cached = cache.get(key);
+  if (!cached) return null;
+
+  if (Date.now() - cached.fetchedAt > ttlMs) {
+    cache.delete(key);
+    return null;
+  }
+
+  cache.delete(key);
+  cache.set(key, cached);
+  return cached;
+}
+
+function setCachedValue(cache, key, value) {
+  const { maxEntries } = getCacheSettings();
+  cache.set(key, {
+    value,
+    fetchedAt: Date.now(),
+  });
+  pruneCache(cache, maxEntries);
+}
+
 function getSocrataHeaders() {
   const headers = {};
   if (config.socrata.appToken) {
@@ -228,39 +272,68 @@ async function searchConvocatorias(query) {
   const filters = sanitizeFilters(query);
   const limit = parseLimit(query.limit, config.socrata.defaultPageSize, config.socrata.maxPageSize);
   const offset = parseOffset(query.offset);
+  const cacheKey = JSON.stringify({ filters, limit, offset, order: FIELD_MAP.date });
+  const { searchTtlMs } = getCacheSettings();
+  const cached = getCachedValue(searchCache, cacheKey, searchTtlMs);
 
-  const url = new URL(config.socrata.baseUrl);
-  url.searchParams.set('$limit', String(limit));
-  url.searchParams.set('$offset', String(offset));
-  url.searchParams.set('$order', `${FIELD_MAP.date} DESC`);
-  applyFilterParams(url, filters);
-
-  const rows = await fetchSocrataJson(url);
-  if (!Array.isArray(rows)) {
-    throw new AppError('Respuesta inesperada de datos.gov.co', 502, 'SOCRATA_INVALID_PAYLOAD');
+  if (cached) {
+    return {
+      ...cached.value,
+      meta: {
+        ...cached.value.meta,
+        cached: true,
+        fetchedAt: new Date(cached.fetchedAt).toISOString(),
+      },
+    };
   }
 
-  return {
-    data: rows.map(normalizeConvocatoria),
-    meta: {
-      source: 'datos.gov.co',
-      dataset: 'p6dx-8zbt',
-      limit,
-      offset,
-      filters,
-      fields: FIELD_MAP,
-    },
-  };
+  if (searchRequests.has(cacheKey)) return searchRequests.get(cacheKey);
+
+  const request = (async () => {
+    const url = new URL(config.socrata.baseUrl);
+    url.searchParams.set('$limit', String(limit));
+    url.searchParams.set('$offset', String(offset));
+    url.searchParams.set('$order', `${FIELD_MAP.date} DESC`);
+    applyFilterParams(url, filters);
+
+    const rows = await fetchSocrataJson(url);
+    if (!Array.isArray(rows)) {
+      throw new AppError('Respuesta inesperada de datos.gov.co', 502, 'SOCRATA_INVALID_PAYLOAD');
+    }
+
+    const result = {
+      data: rows.map(normalizeConvocatoria),
+      meta: {
+        source: 'datos.gov.co',
+        dataset: 'p6dx-8zbt',
+        limit,
+        offset,
+        filters,
+        fields: FIELD_MAP,
+        cached: false,
+        fetchedAt: new Date().toISOString(),
+      },
+    };
+
+    setCachedValue(searchCache, cacheKey, result);
+    return result;
+  })().finally(() => {
+    searchRequests.delete(cacheKey);
+  });
+
+  searchRequests.set(cacheKey, request);
+  return request;
 }
 
 async function countConvocatorias(query = {}) {
   const filters = sanitizeFilters(query);
   const cacheKey = JSON.stringify(filters);
-  const cached = countCache.get(cacheKey);
+  const { countTtlMs } = getCacheSettings();
+  const cached = getCachedValue(countCache, cacheKey, countTtlMs);
 
-  if (cached && Date.now() - cached.fetchedAt < COUNT_CACHE_TTL_MS) {
+  if (cached) {
     return {
-      total: cached.total,
+      total: cached.value.total,
       cached: true,
       filters,
       fetchedAt: new Date(cached.fetchedAt).toISOString(),
@@ -281,10 +354,7 @@ async function countConvocatorias(query = {}) {
       throw new AppError('Respuesta inesperada de conteo desde datos.gov.co', 502, 'SOCRATA_INVALID_PAYLOAD');
     }
 
-    countCache.set(cacheKey, {
-      total,
-      fetchedAt: Date.now(),
-    });
+    setCachedValue(countCache, cacheKey, { total });
 
     return {
       total,

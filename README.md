@@ -154,6 +154,9 @@ SOCRATA_APP_TOKEN=
 REQUEST_TIMEOUT_MS=10000
 DEFAULT_PAGE_SIZE=20
 MAX_PAGE_SIZE=50
+SOCRATA_CACHE_TTL_MS=300000
+SOCRATA_COUNT_CACHE_TTL_MS=600000
+SOCRATA_CACHE_MAX_ENTRIES=120
 
 CORS_ORIGIN=http://localhost:3000
 ```
@@ -170,6 +173,9 @@ Descripción:
 - `REQUEST_TIMEOUT_MS`: timeout para llamadas externas.
 - `DEFAULT_PAGE_SIZE`: cantidad por defecto de resultados.
 - `MAX_PAGE_SIZE`: límite máximo permitido por consulta.
+- `SOCRATA_CACHE_TTL_MS`: tiempo de vida del caché de búsquedas SECOP paginadas.
+- `SOCRATA_COUNT_CACHE_TTL_MS`: tiempo de vida del caché de conteos filtrados.
+- `SOCRATA_CACHE_MAX_ENTRIES`: máximo de entradas en memoria para cachés SECOP.
 - `CORS_ORIGIN`: origen permitido para llamadas desde navegador.
 
 Para ejecución local rápida se puede copiar el ejemplo:
