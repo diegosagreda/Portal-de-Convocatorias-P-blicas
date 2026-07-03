@@ -21,7 +21,7 @@
   <body>
     <div class="app-shell">
       <header class="app-header">
-        <a class="brand" href="/dashboard" data-link aria-label="Ir al dashboard">
+        <a class="brand" href="/dashboard" data-link aria-label="Ir al inicio">
           <span class="brand-mark">PC</span>
           <span>
             <strong>Portal de Convocatorias</strong>
@@ -32,21 +32,29 @@
         <nav class="main-nav" aria-label="Navegación principal">
           <button id="themeToggleButton" class="theme-toggle" type="button" aria-label="Cambiar a modo claro" aria-pressed="true">
             <span class="theme-toggle-icon" aria-hidden="true">☾</span>
-            <span class="theme-toggle-text">Oscuro</span>
           </button>
-          <div class="header-profile" data-private-link aria-label="Sesión activa">
-            <span class="avatar avatar-compact" id="profileInitials">PC</span>
-            <span class="header-profile-copy">
-              <strong id="profileName">Usuario</strong>
-              <small id="profileEmail">email@example.com</small>
-            </span>
-          </div>
           <a href="/login" data-link data-public-link>Iniciar sesión</a>
           <a href="/signup" data-link data-public-link>Registrarse</a>
-          <a href="/dashboard" data-link data-private-link>Dashboard</a>
-          <button id="logoutButton" class="button button-ghost button-small" type="button" data-private-link>
-            Cerrar sesión
-          </button>
+          <details class="user-menu" data-private-link>
+            <summary class="user-menu-trigger" aria-label="Abrir opciones de usuario">
+              <svg class="gear-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7Z" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2.06 2.06 0 0 1-2.91 2.91l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2.06 2.06 0 0 1-4.12 0v-.09A1.7 1.7 0 0 0 8.46 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2.06 2.06 0 0 1-2.91-2.91l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2.06 2.06 0 0 1 0-4.12h.09A1.7 1.7 0 0 0 4.6 8.46a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2.06 2.06 0 0 1 2.91-2.91l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2.06 2.06 0 0 1 4.12 0v.09A1.7 1.7 0 0 0 15.54 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2.06 2.06 0 0 1 2.91 2.91l-.06.06A1.7 1.7 0 0 0 19.4 9c.15.36.37.7.6 1 .3.25.7.4 1.1.4H21a2.06 2.06 0 0 1 0 4.12h-.09a1.7 1.7 0 0 0-1.51.48Z" />
+              </svg>
+            </summary>
+            <div class="user-menu-popover" role="menu">
+              <div class="header-profile" aria-label="Sesión activa">
+                <span class="avatar avatar-compact" id="profileInitials">PC</span>
+                <span class="header-profile-copy">
+                  <strong id="profileName">Usuario</strong>
+                  <small id="profileEmail">email@example.com</small>
+                </span>
+              </div>
+              <button id="logoutButton" class="user-menu-action" type="button" role="menuitem">
+                Cerrar sesión
+              </button>
+            </div>
+          </details>
         </nav>
       </header>
 
@@ -106,7 +114,7 @@
 
         <section class="auth-layout route-view" id="signupView" data-route="/signup" hidden>
           <article class="auth-copy">
-            <p class="eyebrow">Nuevo espacio de trabajo</p>
+         
             <h1>Crea tu cuenta y empieza a monitorear oportunidades.</h1>
             <p>
               El portal guarda tus oportunidades y filtros frecuentes para acelerar la revisión de convocatorias públicas.
@@ -122,7 +130,7 @@
             <div class="panel-heading">
               <p class="eyebrow">Crear cuenta</p>
               <h2>Registro</h2>
-              <p>Completa tus datos para entrar directamente al dashboard.</p>
+              <p>Completa tus datos para entrar directamente al portal.</p>
             </div>
             <form id="registerForm" class="stacked-form">
               <label>
@@ -168,7 +176,7 @@
                   <p class="eyebrow">Oportunidades</p>
                   <h3>Guardadas</h3>
                 </div>
-                <button id="refreshBookmarksButton" class="button button-ghost button-small" type="button">Actualizar</button>
+                <span id="bookmarksCountBadge" class="side-count-badge">0</span>
               </div>
               <div id="bookmarksList" class="compact-list empty-state">No hay convocatorias guardadas todavía.</div>
             </section>
@@ -179,7 +187,7 @@
                   <p class="eyebrow">Búsquedas</p>
                   <h3>Filtros guardados</h3>
                 </div>
-                <button id="refreshSavedSearchesButton" class="button button-ghost button-small" type="button">Actualizar</button>
+                <span id="savedSearchesCountBadge" class="side-count-badge">0</span>
               </div>
               <div id="savedSearchesList" class="compact-list empty-state">No hay búsquedas guardadas todavía.</div>
             </section>
@@ -190,19 +198,6 @@
               <div class="hero-copy">
                 <p class="eyebrow">Radar de oportunidades</p>
                 <h1>Convocatorias públicas, ahora con una lectura más clara.</h1>
-                <p>
-                  Filtra datos SECOP, detecta señales relevantes y conserva oportunidades con una interfaz ligera, moderna y enfocada en decisión.
-                </p>
-              </div>
-              <div class="metrics-grid">
-                <article>
-                  <strong id="resultsMetric">0</strong>
-                  <span>Resultados</span>
-                </article>
-                <article>
-                  <strong id="bookmarksMetric">0</strong>
-                  <span>Guardadas</span>
-                </article>
               </div>
             </section>
 
@@ -211,7 +206,7 @@
                 <div>
                   <p class="eyebrow">Buscador SECOP</p>
                   <h2>Consulta convocatorias</h2>
-                  <p>Conecta con el backend local y el dataset público de datos.gov.co.</p>
+                
                 </div>
                 <button id="saveSearchButton" class="button button-secondary" type="button">Guardar búsqueda</button>
               </div>
@@ -230,6 +225,18 @@
                   <input id="filterEstado" name="estado" type="text" placeholder="Ej. Seleccionado" />
                 </label>
                 <label>
+                  Departamento
+                  <select id="filterDepartamento" name="departamento">
+                    <option value="">Todos</option>
+                  </select>
+                </label>
+                <label>
+                  Ciudad
+                  <select id="filterCiudad" name="ciudad">
+                    <option value="">Todos</option>
+                  </select>
+                </label>
+                <label>
                   Fecha desde
                   <input id="filterFechaDesde" name="fechaDesde" type="date" />
                 </label>
@@ -237,12 +244,13 @@
                   Fecha hasta
                   <input id="filterFechaHasta" name="fechaHasta" type="date" />
                 </label>
-                <label>
-                  Límite
-                  <input id="filterLimit" name="limit" type="number" min="1" max="50" value="10" />
-                </label>
                 <div class="form-actions">
-                  <button class="button button-primary" type="submit">Buscar</button>
+                  <button id="searchButton" class="button button-primary" type="submit">
+                    <span class="button-label">Buscar</span>
+                    <span class="button-loader" aria-hidden="true" hidden>
+                      <span class="button-spinner"></span>
+                    </span>
+                  </button>
                   <button id="clearSearchButton" class="button button-ghost" type="button">Limpiar</button>
                 </div>
               </form>
@@ -254,9 +262,9 @@
                   <p class="eyebrow">Resultados SECOP</p>
                   <h2>Convocatorias encontradas</h2>
                 </div>
-                <span id="loadingIndicator" class="loading-indicator" hidden>Cargando…</span>
               </div>
               <div id="resultsList" class="results-list empty-state">Ejecuta una búsqueda para ver resultados.</div>
+              <nav id="paginationControls" class="pagination-controls" aria-label="Paginación de resultados" hidden></nav>
             </section>
           </section>
         </section>

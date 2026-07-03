@@ -55,6 +55,14 @@ function buildWhere(filters) {
     clauses.push(`(upper(${FIELD_MAP.status}) like '%${status}%' OR upper(${FIELD_MAP.summaryStatus}) like '%${status}%' OR upper(${FIELD_MAP.phase}) like '%${status}%')`);
   }
 
+  if (filters.departamento) {
+    clauses.push(upperLike(FIELD_MAP.department, filters.departamento));
+  }
+
+  if (filters.ciudad) {
+    clauses.push(upperLike(FIELD_MAP.city, filters.ciudad));
+  }
+
   if (filters.fechaDesde) {
     const from = `${filters.fechaDesde}T00:00:00.000`;
     clauses.push(`(${FIELD_MAP.date} >= '${from}' OR ${FIELD_MAP.alternateDate} >= '${from}' OR ${FIELD_MAP.lastPublicationDate} >= '${from}')`);

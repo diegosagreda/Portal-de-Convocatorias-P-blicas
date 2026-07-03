@@ -2,6 +2,8 @@ const API_BASE_URL = window.location.protocol === 'http:' || window.location.pro
   ? `${window.location.origin}/api`
   : 'http://localhost:3000/api';
 
+const COLOMBIA_API_BASE_URL = 'https://api-colombia.com/api/v1';
+
 const ROUTES = Object.freeze({
   login: '/login',
   signup: '/signup',
@@ -14,23 +16,68 @@ const STORAGE_KEYS = Object.freeze({
   theme: 'portalConvocatorias.theme',
 });
 
+const SIDE_PAGE_SIZE = 5;
+
 const state = {
   token: localStorage.getItem(STORAGE_KEYS.token),
   user: readStoredUser(),
   theme: readStoredTheme(),
   results: [],
+  resultsPage: 1,
+  resultsPerPage: 10,
+  resultsHasNextPage: false,
+  searchFilters: {},
   bookmarks: [],
+  bookmarksPage: 1,
   savedSearches: [],
+  savedSearchesPage: 1,
   loading: false,
   route: window.location.pathname,
+  departments: [],
+  citiesByDepartmentId: new Map(),
 };
+
+const FALLBACK_DEPARTMENTS = [
+  'Amazonas',
+  'Antioquia',
+  'Arauca',
+  'Atlántico',
+  'Bolívar',
+  'Boyacá',
+  'Caldas',
+  'Caquetá',
+  'Casanare',
+  'Cauca',
+  'Cesar',
+  'Chocó',
+  'Córdoba',
+  'Cundinamarca',
+  'Guainía',
+  'Guaviare',
+  'Huila',
+  'La Guajira',
+  'Magdalena',
+  'Meta',
+  'Nariño',
+  'Norte de Santander',
+  'Putumayo',
+  'Quindío',
+  'Risaralda',
+  'San Andrés, Providencia y Santa Catalina',
+  'Santander',
+  'Sucre',
+  'Tolima',
+  'Valle del Cauca',
+  'Vaupés',
+  'Vichada',
+];
 
 const elements = {
   globalMessage: document.querySelector('#globalMessage'),
   logoutButton: document.querySelector('#logoutButton'),
+  userMenu: document.querySelector('.user-menu'),
   themeToggleButton: document.querySelector('#themeToggleButton'),
   themeToggleIcon: document.querySelector('.theme-toggle-icon'),
-  themeToggleText: document.querySelector('.theme-toggle-text'),
   routeViews: Array.from(document.querySelectorAll('[data-route]')),
   navLinks: Array.from(document.querySelectorAll('[data-link]')),
   publicLinks: Array.from(document.querySelectorAll('[data-public-link]')),
@@ -39,28 +86,30 @@ const elements = {
   registerForm: document.querySelector('#registerForm'),
   loginForm: document.querySelector('#loginForm'),
   searchForm: document.querySelector('#searchForm'),
+  searchButton: document.querySelector('#searchButton'),
+  searchButtonLabel: document.querySelector('#searchButton .button-label'),
+  searchButtonLoader: document.querySelector('#searchButton .button-loader'),
   clearSearchButton: document.querySelector('#clearSearchButton'),
   saveSearchButton: document.querySelector('#saveSearchButton'),
-  refreshBookmarksButton: document.querySelector('#refreshBookmarksButton'),
-  refreshSavedSearchesButton: document.querySelector('#refreshSavedSearchesButton'),
   profileInitials: document.querySelector('#profileInitials'),
   profileName: document.querySelector('#profileName'),
   profileEmail: document.querySelector('#profileEmail'),
   profileId: document.querySelector('#profileId'),
   resultsList: document.querySelector('#resultsList'),
+  paginationControls: document.querySelector('#paginationControls'),
   bookmarksList: document.querySelector('#bookmarksList'),
   savedSearchesList: document.querySelector('#savedSearchesList'),
-  loadingIndicator: document.querySelector('#loadingIndicator'),
-  resultsMetric: document.querySelector('#resultsMetric'),
-  bookmarksMetric: document.querySelector('#bookmarksMetric'),
+  bookmarksCountBadge: document.querySelector('#bookmarksCountBadge'),
+  savedSearchesCountBadge: document.querySelector('#savedSearchesCountBadge'),
   resultCardTemplate: document.querySelector('#resultCardTemplate'),
   filters: {
     q: document.querySelector('#filterQ'),
     entidad: document.querySelector('#filterEntidad'),
     estado: document.querySelector('#filterEstado'),
+    departamento: document.querySelector('#filterDepartamento'),
+    ciudad: document.querySelector('#filterCiudad'),
     fechaDesde: document.querySelector('#filterFechaDesde'),
     fechaHasta: document.querySelector('#filterFechaHasta'),
-    limit: document.querySelector('#filterLimit'),
   },
 };
 
@@ -92,10 +141,12 @@ function applyTheme(theme) {
   elements.themeToggleButton?.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
   elements.themeToggleButton?.setAttribute('aria-pressed', String(isDark));
   if (elements.themeToggleIcon) elements.themeToggleIcon.textContent = isDark ? '☾' : '☀';
-  if (elements.themeToggleText) elements.themeToggleText.textContent = isDark ? 'Oscuro' : 'Claro';
 }
 
 function toggleTheme() {
+  elements.themeToggleButton?.classList.remove('is-switching');
+  void elements.themeToggleButton?.offsetWidth;
+  elements.themeToggleButton?.classList.add('is-switching');
   applyTheme(state.theme === 'dark' ? 'light' : 'dark');
 }
 
@@ -182,8 +233,13 @@ function clearSession() {
   state.token = null;
   state.user = null;
   state.results = [];
+  state.resultsPage = 1;
+  state.resultsHasNextPage = false;
+  state.searchFilters = {};
   state.bookmarks = [];
+  state.bookmarksPage = 1;
   state.savedSearches = [];
+  state.savedSearchesPage = 1;
   localStorage.removeItem(STORAGE_KEYS.token);
   localStorage.removeItem(STORAGE_KEYS.user);
   renderSessionChrome();
@@ -202,9 +258,6 @@ function renderSessionChrome() {
   elements.privateLinks.forEach((item) => {
     item.hidden = !loggedIn;
   });
-
-  elements.resultsMetric.textContent = String(state.results.length);
-  elements.bookmarksMetric.textContent = String(state.bookmarks.length);
 
   if (loggedIn && state.user) {
     elements.profileName.textContent = state.user.name || 'Usuario';
@@ -319,14 +372,22 @@ async function confirmAction({ title, text, confirmButtonText = 'Confirmar' }) {
 
 function setLoading(isLoading, label = 'Cargando…') {
   state.loading = isLoading;
-  if (elements.loadingIndicator) {
-    elements.loadingIndicator.textContent = label;
-    elements.loadingIndicator.hidden = !isLoading;
-  }
 
   document.querySelectorAll('button').forEach((button) => {
     button.disabled = isLoading && button.type === 'submit';
   });
+}
+
+function setSearchLoading(isLoading) {
+  state.loading = isLoading;
+  if (elements.searchButton) {
+    elements.searchButton.disabled = isLoading;
+    elements.searchButton.classList.toggle('is-loading', isLoading);
+    elements.searchButton.setAttribute('aria-busy', String(isLoading));
+    elements.searchButton.setAttribute('aria-label', isLoading ? 'Buscando convocatorias' : 'Buscar');
+  }
+  if (elements.searchButtonLabel) elements.searchButtonLabel.hidden = isLoading;
+  if (elements.searchButtonLoader) elements.searchButtonLoader.hidden = !isLoading;
 }
 
 function togglePasswordVisibility(button) {
@@ -378,6 +439,7 @@ function getSearchFilters() {
   const filters = {};
 
   Object.entries(elements.filters).forEach(([key, input]) => {
+    if (!input) return;
     const value = input.value.trim();
     if (value) filters[key] = value;
   });
@@ -387,12 +449,111 @@ function getSearchFilters() {
 
 function applySearchFilters(filters = {}) {
   Object.entries(elements.filters).forEach(([key, input]) => {
+    if (!input) return;
     input.value = filters[key] || '';
   });
+}
 
-  if (!elements.filters.limit.value) {
-    elements.filters.limit.value = '10';
+function renderSelectOptions(select, values, placeholder, selectedValue = '') {
+  if (!select) return;
+  select.innerHTML = '';
+
+  const placeholderOption = document.createElement('option');
+  placeholderOption.value = '';
+  placeholderOption.textContent = placeholder;
+  select.appendChild(placeholderOption);
+
+  values
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, 'es'))
+    .forEach((value) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      option.selected = value === selectedValue;
+      select.appendChild(option);
+    });
+}
+
+function normalizeOptionName(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+async function loadDepartments() {
+  renderSelectOptions(elements.filters.departamento, FALLBACK_DEPARTMENTS, 'Todos', elements.filters.departamento?.value);
+
+  try {
+    const response = await fetch(`${COLOMBIA_API_BASE_URL}/Department`);
+    if (!response.ok) throw new Error('No fue posible cargar departamentos');
+
+    const departments = await response.json();
+    if (!Array.isArray(departments)) return;
+
+    state.departments = departments
+      .map((department) => ({
+        id: department.id,
+        name: department.name,
+      }))
+      .filter((department) => department.id && department.name);
+
+    renderSelectOptions(
+      elements.filters.departamento,
+      state.departments.map((department) => department.name),
+      'Todos',
+      elements.filters.departamento?.value,
+    );
+  } catch (_error) {
+    state.departments = FALLBACK_DEPARTMENTS.map((name) => ({ id: null, name }));
   }
+}
+
+function findSelectedDepartment() {
+  const selected = normalizeOptionName(elements.filters.departamento?.value);
+  if (!selected) return null;
+  return state.departments.find((department) => normalizeOptionName(department.name) === selected) || null;
+}
+
+async function loadCitiesForSelectedDepartment() {
+  const department = findSelectedDepartment();
+  const selectedCity = elements.filters.ciudad?.value || '';
+  renderSelectOptions(elements.filters.ciudad, [], 'Todos');
+
+  if (!department?.id) return;
+
+  if (state.citiesByDepartmentId.has(department.id)) {
+    renderSelectOptions(elements.filters.ciudad, state.citiesByDepartmentId.get(department.id), 'Todos', selectedCity);
+    return;
+  }
+
+  try {
+    const response = await fetch(`${COLOMBIA_API_BASE_URL}/Department/${department.id}/cities`);
+    if (!response.ok) throw new Error('No fue posible cargar ciudades');
+
+    const cities = await response.json();
+    if (!Array.isArray(cities)) return;
+
+    const cityNames = cities
+      .map((city) => city.name)
+      .filter(Boolean);
+
+    state.citiesByDepartmentId.set(department.id, cityNames);
+    renderSelectOptions(elements.filters.ciudad, cityNames, 'Todos', selectedCity);
+  } catch (_error) {
+    renderSelectOptions(elements.filters.ciudad, [], 'Todos');
+  }
+}
+
+async function handleDepartmentChange() {
+  if (elements.filters.ciudad) elements.filters.ciudad.value = '';
+  await loadCitiesForSelectedDepartment();
+}
+
+async function hydrateCityOptionsForCurrentFilter() {
+  await loadCitiesForSelectedDepartment();
 }
 
 function buildSearchQuery(filters) {
@@ -460,6 +621,25 @@ function rawValue(item, field, fallback = 'No disponible') {
   return safeText(value, fallback);
 }
 
+function extractUrl(value) {
+  if (!value) return '';
+  if (typeof value === 'object') return safeText(value.url || value.href || '', '');
+
+  const text = String(value).trim();
+  if (!text) return '';
+
+  if (text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text);
+      return extractUrl(parsed);
+    } catch (_error) {
+      return text;
+    }
+  }
+
+  return text;
+}
+
 function detailRow(label, value) {
   return `<div class="detail-row"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`;
 }
@@ -477,7 +657,10 @@ function detailSection(title, rows, icon = '') {
 }
 
 function getSourceUrl(item) {
-  return item.url || rawValue(item, 'urlproceso', '');
+  return extractUrl(item.url)
+    || extractUrl(item.sourceUrl)
+    || extractUrl(item.raw?.urlproceso)
+    || extractUrl(rawValue(item, 'urlproceso', ''));
 }
 
 function buildDetailHtml(item) {
@@ -616,8 +799,8 @@ function normalizeForBookmark(convocatoria) {
 }
 
 function renderResults() {
-  elements.resultsMetric.textContent = String(state.results.length);
   elements.resultsList.innerHTML = '';
+  renderPaginationControls();
 
   if (!state.results.length) {
     elements.resultsList.className = 'results-list empty-state';
@@ -668,10 +851,92 @@ function renderResults() {
     card.dataset.externalId = item.id || '';
     elements.resultsList.appendChild(fragment);
   });
+
+  renderPaginationControls();
+}
+
+function renderPaginationControls() {
+  if (!elements.paginationControls) return;
+  elements.paginationControls.innerHTML = '';
+
+  if (!state.results.length || (state.resultsPage === 1 && !state.resultsHasNextPage)) {
+    elements.paginationControls.hidden = true;
+    return;
+  }
+
+  elements.paginationControls.hidden = false;
+
+  const pageInfo = document.createElement('span');
+  pageInfo.className = 'pagination-info';
+  const start = (state.resultsPage - 1) * state.resultsPerPage + 1;
+  const end = start + state.results.length - 1;
+
+  const rangeInfo = document.createElement('span');
+  rangeInfo.textContent = `${start}-${end}`;
+
+  const pageBadge = document.createElement('span');
+  pageBadge.className = 'pagination-current';
+  pageBadge.textContent = `Página ${state.resultsPage}`;
+
+  pageInfo.append(rangeInfo, pageBadge);
+
+  const previousButton = document.createElement('button');
+  previousButton.className = 'button button-ghost button-small';
+  previousButton.type = 'button';
+  previousButton.textContent = 'Anterior';
+  previousButton.disabled = state.resultsPage === 1;
+  previousButton.addEventListener('click', () => changeResultsPage(state.resultsPage - 1));
+
+  const nextButton = document.createElement('button');
+  nextButton.className = 'button button-ghost button-small';
+  nextButton.type = 'button';
+  nextButton.textContent = 'Siguiente';
+  nextButton.disabled = !state.resultsHasNextPage;
+  nextButton.addEventListener('click', () => changeResultsPage(state.resultsPage + 1));
+
+  elements.paginationControls.append(previousButton, pageInfo, nextButton);
+}
+
+async function changeResultsPage(page) {
+  const nextPage = Math.max(page, 1);
+  if (nextPage === state.resultsPage || state.loading) return;
+  await fetchResultsPage(nextPage);
+  elements.resultsList?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderSidePagination(container, currentPage, totalPages, onChange) {
+  if (totalPages <= 1) return;
+
+  const controls = document.createElement('nav');
+  controls.className = 'side-pagination';
+  controls.setAttribute('aria-label', 'Paginación de lista lateral');
+
+  const previousButton = document.createElement('button');
+  previousButton.type = 'button';
+  previousButton.className = 'side-page-button';
+  previousButton.textContent = 'Anterior';
+  previousButton.disabled = currentPage === 1;
+  previousButton.addEventListener('click', () => onChange(currentPage - 1));
+
+  const info = document.createElement('span');
+  info.className = 'side-page-info';
+  info.textContent = `${currentPage}/${totalPages}`;
+
+  const nextButton = document.createElement('button');
+  nextButton.type = 'button';
+  nextButton.className = 'side-page-button';
+  nextButton.textContent = 'Siguiente';
+  nextButton.disabled = currentPage === totalPages;
+  nextButton.addEventListener('click', () => onChange(currentPage + 1));
+
+  controls.append(previousButton, info, nextButton);
+  container.appendChild(controls);
 }
 
 function renderBookmarks() {
-  elements.bookmarksMetric.textContent = String(state.bookmarks.length);
+  if (elements.bookmarksCountBadge) {
+    elements.bookmarksCountBadge.textContent = `${state.bookmarks.length} guardada${state.bookmarks.length === 1 ? '' : 's'}`;
+  }
   elements.bookmarksList.innerHTML = '';
 
   if (!state.bookmarks.length) {
@@ -681,8 +946,12 @@ function renderBookmarks() {
   }
 
   elements.bookmarksList.className = 'compact-list';
+  const totalPages = Math.max(Math.ceil(state.bookmarks.length / SIDE_PAGE_SIZE), 1);
+  state.bookmarksPage = Math.min(Math.max(state.bookmarksPage, 1), totalPages);
+  const start = (state.bookmarksPage - 1) * SIDE_PAGE_SIZE;
+  const pageItems = state.bookmarks.slice(start, start + SIDE_PAGE_SIZE);
 
-  state.bookmarks.forEach((bookmark) => {
+  pageItems.forEach((bookmark) => {
     const item = document.createElement('article');
     item.className = 'saved-item';
 
@@ -715,9 +984,17 @@ function renderBookmarks() {
     item.append(title, summary, actions);
     elements.bookmarksList.appendChild(item);
   });
+
+  renderSidePagination(elements.bookmarksList, state.bookmarksPage, totalPages, (page) => {
+    state.bookmarksPage = page;
+    renderBookmarks();
+  });
 }
 
 function renderSavedSearches() {
+  if (elements.savedSearchesCountBadge) {
+    elements.savedSearchesCountBadge.textContent = `${state.savedSearches.length} filtro${state.savedSearches.length === 1 ? '' : 's'}`;
+  }
   elements.savedSearchesList.innerHTML = '';
 
   if (!state.savedSearches.length) {
@@ -727,8 +1004,12 @@ function renderSavedSearches() {
   }
 
   elements.savedSearchesList.className = 'compact-list';
+  const totalPages = Math.max(Math.ceil(state.savedSearches.length / SIDE_PAGE_SIZE), 1);
+  state.savedSearchesPage = Math.min(Math.max(state.savedSearchesPage, 1), totalPages);
+  const start = (state.savedSearchesPage - 1) * SIDE_PAGE_SIZE;
+  const pageItems = state.savedSearches.slice(start, start + SIDE_PAGE_SIZE);
 
-  state.savedSearches.forEach((savedSearch) => {
+  pageItems.forEach((savedSearch) => {
     const item = document.createElement('article');
     item.className = 'saved-item';
 
@@ -748,8 +1029,9 @@ function renderSavedSearches() {
     applyButton.className = 'button button-secondary button-small';
     applyButton.type = 'button';
     applyButton.textContent = 'Aplicar';
-    applyButton.addEventListener('click', () => {
+    applyButton.addEventListener('click', async () => {
       applySearchFilters(savedSearch.filters);
+      await hydrateCityOptionsForCurrentFilter();
       handleSearchSubmit();
     });
 
@@ -762,6 +1044,11 @@ function renderSavedSearches() {
     actions.append(applyButton, removeButton);
     item.append(title, summary, actions);
     elements.savedSearchesList.appendChild(item);
+  });
+
+  renderSidePagination(elements.savedSearchesList, state.savedSearchesPage, totalPages, (page) => {
+    state.savedSearchesPage = page;
+    renderSavedSearches();
   });
 }
 
@@ -779,9 +1066,16 @@ async function hydratePrivateData() {
     localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(me.user));
     state.bookmarks = bookmarks.data || [];
     state.savedSearches = savedSearches.data || [];
+    state.bookmarksPage = 1;
+    state.savedSearchesPage = 1;
     renderSessionChrome();
     renderBookmarks();
     renderSavedSearches();
+
+    state.searchFilters = {};
+    state.resultsPage = 1;
+    applySearchFilters(state.searchFilters);
+    await fetchResultsPage(1);
   } catch (error) {
     if (error.status === 401) {
       clearSession();
@@ -805,7 +1099,7 @@ async function handleRegister(event) {
     });
     setSession(response);
     elements.registerForm.reset();
-    showMessage('Cuenta creada. Entraste al dashboard.', 'success');
+    showMessage('Cuenta creada. Entraste al portal.', 'success');
     navigate(ROUTES.dashboard, { replace: true });
     await hydratePrivateData();
   } catch (error) {
@@ -827,13 +1121,40 @@ async function handleLogin(event) {
     });
     setSession(response);
     elements.loginForm.reset();
-    showMessage('Sesión iniciada. Bienvenido al dashboard.', 'success');
+    showMessage('Sesión iniciada. Bienvenido al portal.', 'success');
     navigate(ROUTES.dashboard, { replace: true });
     await hydratePrivateData();
   } catch (error) {
     showMessage(error.message, 'error');
   } finally {
     setLoading(false);
+  }
+}
+
+async function fetchResultsPage(page = 1, { showSummary = false } = {}) {
+  const nextPage = Math.max(page, 1);
+  const offset = (nextPage - 1) * state.resultsPerPage;
+  const query = buildSearchQuery({
+    ...state.searchFilters,
+    limit: state.resultsPerPage + 1,
+    offset,
+  });
+
+  setSearchLoading(true);
+  try {
+    const response = await apiRequest(`/convocatorias/search?${query}`);
+    const data = response.data || [];
+    state.results = data.slice(0, state.resultsPerPage);
+    state.resultsHasNextPage = data.length > state.resultsPerPage;
+    state.resultsPage = nextPage;
+    renderResults();
+    if (showSummary) {
+      showMessage(`Consulta completada: ${state.results.length} resultado(s) en esta página.`, 'success');
+    }
+  } catch (error) {
+    showMessage(error.message, 'error');
+  } finally {
+    setSearchLoading(false);
   }
 }
 
@@ -845,20 +1166,9 @@ async function handleSearchSubmit(event) {
     return;
   }
 
-  const filters = getSearchFilters();
-  const query = buildSearchQuery(filters);
-
-  setLoading(true, 'Consultando SECOP…');
-  try {
-    const response = await apiRequest(`/convocatorias/search?${query}`);
-    state.results = response.data || [];
-    renderResults();
-    showMessage(`Consulta completada: ${state.results.length} resultado(s).`, 'success');
-  } catch (error) {
-    showMessage(error.message, 'error');
-  } finally {
-    setLoading(false);
-  }
+  state.searchFilters = getSearchFilters();
+  state.resultsPage = 1;
+  await fetchResultsPage(1, { showSummary: true });
 }
 
 async function saveBookmark(convocatoria) {
@@ -971,8 +1281,10 @@ async function deleteSavedSearch(id) {
 
 function clearSearchForm() {
   elements.searchForm.reset();
-  elements.filters.limit.value = '10';
   state.results = [];
+  state.resultsPage = 1;
+  state.resultsHasNextPage = false;
+  state.searchFilters = {};
   renderResults();
 }
 
@@ -987,41 +1299,31 @@ function bindEvents() {
   window.addEventListener('popstate', renderRoute);
 
   elements.themeToggleButton?.addEventListener('click', toggleTheme);
+  elements.themeToggleButton?.addEventListener('animationend', () => {
+    elements.themeToggleButton?.classList.remove('is-switching');
+  });
 
   elements.registerForm.addEventListener('submit', handleRegister);
   elements.loginForm.addEventListener('submit', handleLogin);
   elements.passwordToggleButtons.forEach((button) => {
     button.addEventListener('click', () => togglePasswordVisibility(button));
   });
+  elements.filters.departamento?.addEventListener('change', handleDepartmentChange);
   elements.searchForm.addEventListener('submit', handleSearchSubmit);
   elements.logoutButton.addEventListener('click', () => {
+    if (elements.userMenu) elements.userMenu.open = false;
     clearSession();
     navigate(ROUTES.login, { replace: true });
     showMessage('Sesión cerrada.', 'info');
   });
   elements.clearSearchButton.addEventListener('click', clearSearchForm);
   elements.saveSearchButton.addEventListener('click', saveCurrentSearch);
-  elements.refreshBookmarksButton.addEventListener('click', async () => {
-    try {
-      await refreshBookmarks();
-      showMessage('Bookmarks actualizados.', 'success');
-    } catch (error) {
-      showMessage(error.message, 'error');
-    }
-  });
-  elements.refreshSavedSearchesButton.addEventListener('click', async () => {
-    try {
-      await refreshSavedSearches();
-      showMessage('Búsquedas guardadas actualizadas.', 'success');
-    } catch (error) {
-      showMessage(error.message, 'error');
-    }
-  });
 }
 
 function init() {
   applyTheme(state.theme);
   bindEvents();
+  loadDepartments();
   renderRoute();
   renderResults();
   renderBookmarks();

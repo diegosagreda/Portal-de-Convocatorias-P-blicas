@@ -88,6 +88,8 @@ function sanitizeFilters(input = {}) {
     q: normalizeOptionalString(input.q, 250),
     entidad: normalizeOptionalString(input.entidad ?? input.entity, 250),
     estado: normalizeOptionalString(input.estado ?? input.status, 120),
+    departamento: normalizeOptionalString(input.departamento ?? input.department ?? input.departamentoEntidad, 120),
+    ciudad: normalizeOptionalString(input.ciudad ?? input.city ?? input.ciudadEntidad, 120),
     fechaDesde: assertIsoDate(fechaDesde, 'fechaDesde'),
     fechaHasta: assertIsoDate(fechaHasta, 'fechaHasta'),
   };
