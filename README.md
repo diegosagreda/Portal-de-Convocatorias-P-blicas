@@ -42,6 +42,7 @@ La aplicación está pensada para ejecutarse localmente como una demo funcional 
 - Listado y eliminación de bookmarks guardados.
 - Guardado de búsquedas frecuentes.
 - Listado, aplicación y eliminación de búsquedas guardadas.
+- Exportación de la página actual de resultados a CSV o PDF imprimible.
 - Cierre de sesión.
 - Mensajes de carga, éxito y error en el frontend.
 - Persistencia local con SQLite.
@@ -152,7 +153,7 @@ DATABASE_PATH=./data/portal.db
 SOCRATA_BASE_URL=https://www.datos.gov.co/resource/p6dx-8zbt.json
 SOCRATA_APP_TOKEN=
 REQUEST_TIMEOUT_MS=10000
-DEFAULT_PAGE_SIZE=20
+DEFAULT_PAGE_SIZE=10
 MAX_PAGE_SIZE=50
 SOCRATA_CACHE_TTL_MS=300000
 SOCRATA_COUNT_CACHE_TTL_MS=600000
@@ -171,7 +172,7 @@ Descripción:
 - `SOCRATA_BASE_URL`: endpoint base del dataset SECOP en datos.gov.co.
 - `SOCRATA_APP_TOKEN`: token opcional de Socrata si se quiere aumentar cuota.
 - `REQUEST_TIMEOUT_MS`: timeout para llamadas externas.
-- `DEFAULT_PAGE_SIZE`: cantidad por defecto de resultados.
+- `DEFAULT_PAGE_SIZE`: cantidad por defecto de resultados por página.
 - `MAX_PAGE_SIZE`: límite máximo permitido por consulta.
 - `SOCRATA_CACHE_TTL_MS`: tiempo de vida del caché de búsquedas SECOP paginadas.
 - `SOCRATA_COUNT_CACHE_TTL_MS`: tiempo de vida del caché de conteos filtrados.

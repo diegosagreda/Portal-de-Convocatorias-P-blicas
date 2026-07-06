@@ -796,6 +796,18 @@ dd {
   padding: 0 4px;
 }
 
+.export-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.export-actions .button-small {
+  min-width: 58px;
+}
+
 .pagination-controls {
   position: fixed;
   left: 50%;

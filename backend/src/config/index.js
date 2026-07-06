@@ -28,7 +28,7 @@ const config = {
     baseUrl: process.env.SOCRATA_BASE_URL || 'https://www.datos.gov.co/resource/p6dx-8zbt.json',
     appToken: process.env.SOCRATA_APP_TOKEN || '',
     timeoutMs: integerFromEnv('REQUEST_TIMEOUT_MS', 10000),
-    defaultPageSize: integerFromEnv('DEFAULT_PAGE_SIZE', 20),
+    defaultPageSize: integerFromEnv('DEFAULT_PAGE_SIZE', 10),
     maxPageSize: integerFromEnv('MAX_PAGE_SIZE', 50),
     cacheTtlMs: integerFromEnv('SOCRATA_CACHE_TTL_MS', 5 * 60 * 1000),
     countCacheTtlMs: integerFromEnv('SOCRATA_COUNT_CACHE_TTL_MS', 10 * 60 * 1000),

@@ -301,7 +301,7 @@ Resolución: registro y login devuelven un JWT. El frontend lo guarda en `localS
 - Integración real con datos.gov.co / SECOP.
 - Consultas SODA contra el dataset `p6dx-8zbt`.
 - Filtros por texto libre, entidad, estado, fecha desde, fecha hasta y límite.
-- Paginación con navegación por páginas, `offset` y conteo visible de resultados filtrados.
+- Paginación incremental con `offset`, 10 resultados visibles por página y detección de página siguiente sin ejecutar conteos globales costosos.
 - Cache controlado de consultas SECOP para mejorar tiempos de respuesta y reducir llamadas repetidas.
 - Normalización de convocatorias a `{ id, title, entity, status, amount, publicationDate, url, raw }`.
 - Manejo de campos faltantes como `null`.
@@ -309,6 +309,8 @@ Resolución: registro y login devuelven un JWT. El frontend lo guarda en `localS
 - Listado y eliminación de bookmarks.
 - Persistencia de búsquedas guardadas por usuario.
 - Listado, aplicación y eliminación de búsquedas guardadas.
+- Perfil avanzado con preferencias, entidades favoritas y criterios de interés.
+- Exportación de resultados a CSV o PDF.
 - Frontend completo con HTML, CSS y JavaScript vanilla.
 - Diseño limpio, responsive y profesional.
 - Manejo de sesión en `localStorage`.
@@ -322,10 +324,8 @@ Resolución: registro y login devuelven un JWT. El frontend lo guarda en `localS
 - Más datasets SECOP para cubrir diferentes modalidades, contratos y etapas del proceso público.
 - Dashboard de oportunidades con métricas por entidad, estado, monto, departamento y fechas.
 - Alertas por correo para búsquedas guardadas o nuevas oportunidades relevantes.
-- Perfil avanzado con preferencias, entidades favoritas y criterios de interés.
 - Deploy en nube con base de datos administrada, configuración segura y dominio público.
 - Manejo avanzado de sesión con cookies `HttpOnly`, expiración renovable y cierre de sesiones activas.
-- Exportación de resultados a CSV o PDF.
 - Etiquetas y notas personales sobre bookmarks.
 
 ## Enlace al repositorio

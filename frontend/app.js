@@ -26,8 +26,6 @@ const state = {
   resultsPage: 1,
   resultsPerPage: 10,
   resultsHasNextPage: false,
-  resultsTotal: null,
-  resultsCountKey: '',
   searchFilters: {},
   bookmarks: [],
   bookmarksPage: 1,
@@ -93,6 +91,8 @@ const elements = {
   searchButtonLoader: document.querySelector('#searchButton .button-loader'),
   clearSearchButton: document.querySelector('#clearSearchButton'),
   saveSearchButton: document.querySelector('#saveSearchButton'),
+  exportCsvButton: document.querySelector('#exportCsvButton'),
+  exportPdfButton: document.querySelector('#exportPdfButton'),
   profileInitials: document.querySelector('#profileInitials'),
   profileName: document.querySelector('#profileName'),
   profileEmail: document.querySelector('#profileEmail'),
@@ -237,8 +237,6 @@ function clearSession() {
   state.results = [];
   state.resultsPage = 1;
   state.resultsHasNextPage = false;
-  state.resultsTotal = null;
-  state.resultsCountKey = '';
   state.searchFilters = {};
   state.bookmarks = [];
   state.bookmarksPage = 1;
@@ -572,21 +570,6 @@ function buildSearchQuery(filters) {
   return params.toString();
 }
 
-function getCountKey(filters = state.searchFilters) {
-  return JSON.stringify(Object.entries(filters).sort(([left], [right]) => left.localeCompare(right)));
-}
-
-async function refreshResultsTotal() {
-  const countKey = getCountKey();
-  if (state.resultsCountKey === countKey && state.resultsTotal !== null) return state.resultsTotal;
-
-  const query = buildSearchQuery(state.searchFilters);
-  const response = await apiRequest(`/convocatorias/count${query ? `?${query}` : ''}`);
-  state.resultsTotal = Number(response.total) || 0;
-  state.resultsCountKey = countKey;
-  return state.resultsTotal;
-}
-
 function formatDate(value) {
   if (!value) return 'Sin fecha';
   const date = new Date(value);
@@ -615,6 +598,10 @@ function formatInteger(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return '0';
   return new Intl.NumberFormat('es-CO').format(number);
+}
+
+function fileDateStamp() {
+  return new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 }
 
 function safeText(value, fallback = 'No disponible') {
@@ -826,6 +813,7 @@ function normalizeForBookmark(convocatoria) {
 function renderResults() {
   elements.resultsList.innerHTML = '';
   renderPaginationControls();
+  syncExportButtons();
 
   if (!state.results.length) {
     elements.resultsList.className = 'results-list empty-state';
@@ -878,16 +866,148 @@ function renderResults() {
   });
 
   renderPaginationControls();
+  syncExportButtons();
+}
+
+function syncExportButtons() {
+  const disabled = !state.results.length;
+  if (elements.exportCsvButton) elements.exportCsvButton.disabled = disabled;
+  if (elements.exportPdfButton) elements.exportPdfButton.disabled = disabled;
+}
+
+function getExportRows() {
+  return state.results.map((item) => ({
+    id: safeText(item.id, ''),
+    titulo: safeText(item.fullTitle || item.title, ''),
+    entidad: safeText(item.entityFull || item.entity, ''),
+    ubicacion: safeText(item.location, ''),
+    modalidad: safeText(item.modality, ''),
+    contrato: safeText(item.contractType, ''),
+    estado: safeText(item.status, ''),
+    apertura: safeText(item.openingStatus || item.procedureStatus, ''),
+    valor: formatCurrency(item.amount),
+    publicado: formatDate(item.publicationDate),
+    duracion: safeText(item.duration, ''),
+    adjudicado: safeText(item.awarded, ''),
+    url: getSourceUrl(item),
+  }));
+}
+
+function assertExportableResults() {
+  if (state.results.length) return true;
+  showMessage('No hay resultados cargados para exportar.', 'error');
+  return false;
+}
+
+function escapeCsvCell(value) {
+  const text = String(value ?? '');
+  return /[",\n\r;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function exportResultsCsv() {
+  if (!assertExportableResults()) return;
+
+  const rows = getExportRows();
+  const headers = Object.keys(rows[0]);
+  const csv = [
+    headers.join(';'),
+    ...rows.map((row) => headers.map((header) => escapeCsvCell(row[header])).join(';')),
+  ].join('\n');
+
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `convocatorias-${fileDateStamp()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportResultsPdf() {
+  if (!assertExportableResults()) return;
+
+  const rows = getExportRows();
+  const filters = Object.entries(state.searchFilters)
+    .map(([key, value]) => `${key}: ${value}`)
+    .join(' | ') || 'Sin filtros';
+  const pageStart = (state.resultsPage - 1) * state.resultsPerPage + 1;
+  const pageEnd = pageStart + state.results.length - 1;
+  const reportWindow = window.open('', '_blank');
+
+  if (!reportWindow) {
+    showMessage('El navegador bloqueó la ventana de exportación.', 'error');
+    return;
+  }
+
+  reportWindow.document.write(`
+    <!doctype html>
+    <html lang="es">
+      <head>
+        <meta charset="utf-8" />
+        <title>Convocatorias SECOP</title>
+        <style>
+          body { font-family: Arial, sans-serif; color: #0f172a; margin: 28px; }
+          header { border-bottom: 2px solid #2563eb; margin-bottom: 18px; padding-bottom: 12px; }
+          h1 { margin: 0 0 8px; font-size: 22px; }
+          p { margin: 0; color: #475569; font-size: 12px; line-height: 1.45; }
+          table { width: 100%; border-collapse: collapse; font-size: 10px; }
+          th, td { border: 1px solid #cbd5e1; padding: 6px; text-align: left; vertical-align: top; }
+          th { background: #e2e8f0; color: #0f172a; }
+          a { color: #1d4ed8; text-decoration: none; }
+          @media print { body { margin: 16px; } }
+        </style>
+      </head>
+      <body>
+        <header>
+          <h1>Convocatorias SECOP</h1>
+          <p>Exportado: ${escapeHtml(new Date().toLocaleString('es-CO'))}</p>
+          <p>Resultados en esta página: ${formatInteger(pageStart)}-${formatInteger(pageEnd)}</p>
+          <p>Filtros: ${escapeHtml(filters)}</p>
+        </header>
+        <table>
+          <thead>
+            <tr>
+              <th>Título</th>
+              <th>Entidad</th>
+              <th>Ubicación</th>
+              <th>Estado</th>
+              <th>Valor</th>
+              <th>Publicado</th>
+              <th>URL</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((row) => `
+              <tr>
+                <td>${escapeHtml(row.titulo)}</td>
+                <td>${escapeHtml(row.entidad)}</td>
+                <td>${escapeHtml(row.ubicacion)}</td>
+                <td>${escapeHtml(row.estado)}</td>
+                <td>${escapeHtml(row.valor)}</td>
+                <td>${escapeHtml(row.publicado)}</td>
+                <td>${row.url ? `<a href="${escapeHtml(row.url)}">${escapeHtml(row.url)}</a>` : ''}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <script>
+          window.addEventListener('load', () => {
+            window.print();
+          });
+        </script>
+      </body>
+    </html>
+  `);
+  reportWindow.document.close();
 }
 
 function renderPaginationControls() {
   if (!elements.paginationControls) return;
   elements.paginationControls.innerHTML = '';
 
-  const total = state.resultsTotal ?? state.results.length;
-  const totalPages = Math.max(Math.ceil(total / state.resultsPerPage), 1);
-
-  if (!state.results.length || totalPages <= 1) {
+  if (!state.results.length || (state.resultsPage === 1 && !state.resultsHasNextPage)) {
     elements.paginationControls.hidden = true;
     return;
   }
@@ -900,11 +1020,11 @@ function renderPaginationControls() {
   const end = start + state.results.length - 1;
 
   const rangeInfo = document.createElement('span');
-  rangeInfo.textContent = `${formatInteger(start)}-${formatInteger(end)} de ${formatInteger(total)}`;
+  rangeInfo.textContent = `${formatInteger(start)}-${formatInteger(end)}`;
 
   const pageBadge = document.createElement('span');
   pageBadge.className = 'pagination-current';
-  pageBadge.textContent = `Página ${state.resultsPage} de ${totalPages}`;
+  pageBadge.textContent = `Página ${state.resultsPage}`;
 
   pageInfo.append(rangeInfo, pageBadge);
 
@@ -915,59 +1035,19 @@ function renderPaginationControls() {
   previousButton.disabled = state.resultsPage === 1;
   previousButton.addEventListener('click', () => changeResultsPage(state.resultsPage - 1));
 
-  const pageButtons = document.createElement('span');
-  pageButtons.className = 'pagination-pages';
-  getVisibleResultPages(state.resultsPage, totalPages).forEach((page) => {
-    if (page === 'ellipsis') {
-      const ellipsis = document.createElement('span');
-      ellipsis.className = 'pagination-ellipsis';
-      ellipsis.textContent = '...';
-      pageButtons.appendChild(ellipsis);
-      return;
-    }
-
-    const pageButton = document.createElement('button');
-    pageButton.className = 'button button-ghost button-small pagination-page-button';
-    pageButton.type = 'button';
-    pageButton.textContent = String(page);
-    pageButton.setAttribute('aria-label', `Ir a página ${page}`);
-    pageButton.classList.toggle('active', page === state.resultsPage);
-    pageButton.disabled = page === state.resultsPage;
-    pageButton.addEventListener('click', () => changeResultsPage(page));
-    pageButtons.appendChild(pageButton);
-  });
-
   const nextButton = document.createElement('button');
   nextButton.className = 'button button-ghost button-small';
   nextButton.type = 'button';
   nextButton.textContent = 'Siguiente';
-  nextButton.disabled = state.resultsPage >= totalPages;
+  nextButton.disabled = !state.resultsHasNextPage;
   nextButton.addEventListener('click', () => changeResultsPage(state.resultsPage + 1));
 
-  elements.paginationControls.append(previousButton, pageButtons, pageInfo, nextButton);
-}
-
-function getVisibleResultPages(currentPage, totalPages) {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  const pages = new Set([1, totalPages]);
-  for (let page = currentPage - 1; page <= currentPage + 1; page += 1) {
-    if (page > 1 && page < totalPages) pages.add(page);
-  }
-
-  return Array.from(pages)
-    .sort((left, right) => left - right)
-    .flatMap((page, index, items) => {
-      if (index === 0) return [page];
-      return page - items[index - 1] > 1 ? ['ellipsis', page] : [page];
-    });
+  elements.paginationControls.append(previousButton, pageInfo, nextButton);
 }
 
 async function changeResultsPage(page) {
-  const totalPages = Math.max(Math.ceil((state.resultsTotal ?? state.results.length) / state.resultsPerPage), 1);
-  const nextPage = Math.min(Math.max(page, 1), totalPages);
+  const nextPage = Math.max(page, 1);
+  if (nextPage > state.resultsPage && !state.resultsHasNextPage) return;
   if (nextPage === state.resultsPage || state.loading) return;
   await fetchResultsPage(nextPage);
   elements.resultsList?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1211,21 +1291,16 @@ async function fetchResultsPage(page = 1, { showSummary = false } = {}) {
 
   setSearchLoading(true);
   try {
-    const countKey = getCountKey();
-    const needsCount = state.resultsCountKey !== countKey || state.resultsTotal === null;
-    const [response] = await Promise.all([
-      apiRequest(`/convocatorias/search?${query}`),
-      needsCount ? refreshResultsTotal() : Promise.resolve(state.resultsTotal),
-    ]);
+    const response = await apiRequest(`/convocatorias/search?${query}`);
     const data = response.data || [];
     state.results = data.slice(0, state.resultsPerPage);
-    state.resultsHasNextPage = state.resultsTotal !== null
-      ? nextPage * state.resultsPerPage < state.resultsTotal
-      : data.length > state.resultsPerPage;
+    state.resultsHasNextPage = data.length > state.resultsPerPage;
     state.resultsPage = nextPage;
     renderResults();
     if (showSummary) {
-      showMessage(`Consulta completada: ${formatInteger(state.resultsTotal)} resultado(s).`, 'success');
+      const visibleResults = formatInteger(state.results.length);
+      const nextHint = state.resultsHasNextPage ? ' Hay más resultados disponibles.' : '';
+      showMessage(`Consulta completada: ${visibleResults} resultado(s) en esta página.${nextHint}`, 'success');
     }
   } catch (error) {
     showMessage(error.message, 'error');
@@ -1360,8 +1435,6 @@ function clearSearchForm() {
   state.results = [];
   state.resultsPage = 1;
   state.resultsHasNextPage = false;
-  state.resultsTotal = null;
-  state.resultsCountKey = '';
   state.searchFilters = {};
   renderResults();
 }
@@ -1396,6 +1469,8 @@ function bindEvents() {
   });
   elements.clearSearchButton.addEventListener('click', clearSearchForm);
   elements.saveSearchButton.addEventListener('click', saveCurrentSearch);
+  elements.exportCsvButton?.addEventListener('click', exportResultsCsv);
+  elements.exportPdfButton?.addEventListener('click', exportResultsPdf);
 }
 
 function init() {
